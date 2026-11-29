@@ -50,7 +50,7 @@ export default function App() {
   if (p[0] === "clienta" && p[1] === "nueva") pantalla = <FormClienta />;
   else if (p[0] === "clienta" && p[1] && p[2] === "editar") pantalla = <FormClienta id={Number(p[1])} />;
   else if (p[0] === "clienta" && p[1] && p[2] === "venta" && p[3]) pantalla = <NuevaVenta key={p[3]} clientaId={Number(p[1])} ventaId={Number(p[3])} />;
-  else if (p[0] === "clienta" && p[1] && p[2] === "venta") pantalla = <NuevaVenta clientaId={Number(p[1])} />;
+  else if (p[0] === "clienta" && p[1] && p[2] === "venta") pantalla = <NuevaVenta key={consulta} clientaId={Number(p[1])} borradorId={q.get("borrador") ? Number(q.get("borrador")) : undefined} />;
   else if (p[0] === "clienta" && p[1] && p[2] === "deuda") pantalla = <NuevaDeuda clientaId={Number(p[1])} volver={`/clienta/${p[1]}`} />;
   else if (p[0] === "clienta" && p[1]) pantalla = <FichaClienta key={p[1]} id={Number(p[1])} />;
   else if (p[0] === "venta") pantalla = <NuevaVenta />;

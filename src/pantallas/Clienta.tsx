@@ -61,8 +61,17 @@ export function FichaClienta({ id }: { id: number }) {
 
   const wa = c.telefono ? linkWhatsApp(c.telefono) : null;
   const debe = c.ventas.reduce((s, v) => s + v.cuotas.reduce((t, q) => t + saldo(q), 0), 0);
-  const compro = c.ventas.filter((v) => v.tipo !== "deuda").reduce((s, v) => s + v.total, 0);
-  const compras = c.ventas.filter((v) => v.tipo !== "deuda").length;
+  const compro = c.ventas.filter((v) => v.tipo === "venta").reduce((s, v) => s + v.total, 0);
+  const compras = c.ventas.filter((v) => v.tipo === "venta").length;
+  const borradores = c.ventas.filter((v) => v.tipo === "borrador");
+  const ventas = c.ventas.filter((v) => v.tipo !== "borrador");
+
+  async function borrarBorrador(v: Venta) {
+    if (!confirm("¿Borrar este borrador? Lo que se estaba probando se borra.")) return;
+    await api(`ventas/${v.id}`, { metodo: "DELETE" });
+    avisar("Borrador borrado");
+    cargar();
+  }
   const abrirCobro = (q: Cuota, v: Venta) => setCobro({ ...q, venta_fecha: v.fecha, nombre: c.nombre, telefono: c.telefono, tipo: v.tipo, debeTotal: debe });
 
   return (
@@ -129,14 +138,45 @@ export function FichaClienta({ id }: { id: number }) {
             </button>
           </div>
 
-          {c.ventas.length === 0 && (
+          {borradores.length > 0 && (
+            <div className="mb-3 flex flex-col gap-2.5 px-5">
+              {borradores.map((v) => (
+                <div key={v.id} className="entra rounded-[20px] border-2 border-dashed border-menta-2 bg-white p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <span>
+                      <span className="inline-block rounded-full bg-menta px-2.5 py-0.5 text-[12px] font-semibold text-agua">A prueba</span>
+                      <span className="mt-1 block text-[13px] text-gris">Desde el {fechaLarga(v.fecha)}</span>
+                    </span>
+                    {v.total > 0 && <span className="cifra text-[15px] font-semibold">{plata(v.total)}</span>}
+                  </div>
+                  <ul className="mt-2.5 flex flex-col gap-1">
+                    {v.items.map((i) => (
+                      <li key={i.id} className="flex items-baseline gap-2 text-[14.5px]">
+                        <span className="min-w-0 flex-1 truncate">{i.cantidad > 1 && <span className="font-semibold">{i.cantidad} × </span>}{i.prenda}</span>
+                        <span className={cn("cifra text-[13.5px]", i.precio ? "font-semibold" : "text-gris")}>{i.precio ? plata(i.precio * i.cantidad) : "sin precio"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-3 flex gap-2">
+                    <Boton className="h-11 flex-1 text-[14px]" onClick={() => ir(`/clienta/${c.id}/venta?borrador=${v.id}`)}>Confirmar</Boton>
+                    <Boton variante="borde" className="h-11 text-[14px]" onClick={() => ir(`/clienta/${c.id}/venta/${v.id}`)}><Pencil className="size-4" aria-hidden /> Editar</Boton>
+                    <button onClick={() => borrarBorrador(v)} aria-label="Borrar borrador" className="grid size-11 place-items-center rounded-2xl border border-linea text-gris">
+                      <Trash2 className="size-[18px]" aria-hidden />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {ventas.length === 0 && borradores.length === 0 && (
             <p style={orden(6)} className="entra mx-5 rounded-2xl border border-dashed border-menta-2 px-5 py-8 text-center text-[15px] text-gris">
               Todavía no te compró nada. Tocá "Nueva venta" para anotar la primera.
             </p>
           )}
 
           <ul className="flex flex-col gap-2.5 px-5">
-            {c.ventas.map((v, n) => {
+            {ventas.map((v, n) => {
               const falta = v.cuotas.reduce((t, q) => t + saldo(q), 0);
               const expandida = n === 0 || abierta === v.id || falta > 0;
               const prendas = v.items.reduce((t, i) => t + i.cantidad, 0);

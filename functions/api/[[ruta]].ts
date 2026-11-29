@@ -265,6 +265,7 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
       SELECT c.id, c.nombre, c.telefono,
         (SELECT COUNT(*) FROM ventas v WHERE v.clienta_id = c.id AND v.tipo = 'venta') AS compras,
         (SELECT MAX(fecha) FROM ventas v WHERE v.clienta_id = c.id AND v.tipo = 'venta') AS ultima,
+        (SELECT COUNT(*) FROM ventas v WHERE v.clienta_id = c.id AND v.tipo = 'borrador') AS a_prueba,
         (SELECT COALESCE(SUM(${SALDO}), 0) FROM cuotas q JOIN ventas v ON v.id = q.venta_id WHERE v.clienta_id = c.id) AS debe
       FROM clientas c`).all();
     return json(results);
@@ -335,6 +336,19 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     const existe = await db.prepare("SELECT id FROM clientas WHERE id = ?").bind(clientaId).first();
     if (!existe) return error("No existe esa clienta.", 404);
 
+    // Borrador "a prueba": prendas con precio opcional, sin pagos; no cuenta como venta ni deuda
+    if (b.borrador) {
+      const prendas = (Array.isArray(b.items) ? b.items : []).map((i: any) => ({
+        prenda: texto(i?.prenda, 120), cantidad: Math.min(999, Math.max(1, Math.floor(numero(i?.cantidad) || 1))), precio: Math.max(0, Math.round(numero(i?.precio) || 0)),
+      })).filter((i) => i.prenda);
+      if (!prendas.length) return error("Cargá al menos una prenda.");
+      const totalB = prendas.reduce((t, i) => t + i.cantidad * i.precio, 0);
+      const vb = await db.prepare("INSERT INTO ventas (clienta_id, fecha, total, costo, notas, tipo) VALUES (?, ?, ?, 0, ?, 'borrador') RETURNING id")
+        .bind(clientaId, fecha, totalB, texto(b.notas, 2000)).first<{ id: number }>();
+      await db.batch(prendas.map((i) => db.prepare("INSERT INTO venta_items (venta_id, prenda, talle, cantidad, costo, precio) VALUES (?, ?, '', ?, 0, ?)").bind(vb!.id, i.prenda, i.cantidad, i.precio)));
+      return json({ id: vb!.id }, 201);
+    }
+
     // Prendas: solo para saber qué se llevó (nombre, talle, cantidad). El precio va en el total.
     const items = (Array.isArray(b.items) ? b.items : []).map((i: any) => ({
       prenda: texto(i?.prenda, 120), talle: texto(i?.talle, 20), cantidad: Math.floor(numero(i?.cantidad) || 1),
@@ -374,6 +388,12 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(vid, pago1, fechaCuota1));
     if (pago2 > 0) ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 2, ?, ?)").bind(vid, pago2, fechaCuota2));
     if (pagaHoy !== "nada" && pagaHoy !== "cuotas") ops.push(db.prepare(`INSERT INTO pagos (cuota_id, fecha, monto, forma) VALUES (${cuota(1)}, ?, ?, ?)`).bind(fecha, pago1, fp));
+    // Si viene de un borrador, el borrador se reemplaza por esta venta
+    const desde = numero(b.desde_borrador);
+    if (Number.isInteger(desde)) {
+      ops.push(db.prepare("DELETE FROM venta_items WHERE venta_id IN (SELECT id FROM ventas WHERE id = ? AND tipo = 'borrador' AND clienta_id = ?)").bind(desde, clientaId));
+      ops.push(db.prepare("DELETE FROM ventas WHERE id = ? AND tipo = 'borrador' AND clienta_id = ?").bind(desde, clientaId));
+    }
     try {
       await db.batch(ops);
     } catch (e) {
@@ -415,7 +435,8 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     const id = Number(m[1]);
     const v = await db.prepare("SELECT id, fecha, tipo FROM ventas WHERE id = ?").bind(id).first<{ id: number; fecha: string; tipo: string }>();
     if (!v) return error("Esa venta ya no existe.", 404);
-    if (v.tipo !== "venta") return error("Las deudas se cambian desde el cobro.");
+    if (v.tipo === "deuda") return error("Las deudas se cambian desde el cobro.");
+    const esBorrador = v.tipo === "borrador";
     const b = await cuerpo();
     const fecha = texto(b.fecha, 10);
     if (!esFecha(fecha)) return error("La fecha no es válida.");
@@ -425,7 +446,7 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     if (!items.length) return error("Dejá al menos una prenda.");
     for (const i of items) {
       if (!(i.cantidad >= 1 && i.cantidad <= 999)) return error(`Revisá la cantidad de "${i.prenda}".`);
-      if (!(i.precio > 0)) return error(`Falta el precio de "${i.prenda}".`);
+      if (!esBorrador && !(i.precio > 0)) return error(`Falta el precio de "${i.prenda}".`);
     }
     const total = items.reduce((t, i) => t + i.cantidad * i.precio, 0);
     const { results: qs } = await db.prepare(`SELECT q.id, q.numero, q.monto, q.vence, ${PAGADO} AS pagado FROM cuotas q WHERE q.venta_id = ? ORDER BY q.numero`)

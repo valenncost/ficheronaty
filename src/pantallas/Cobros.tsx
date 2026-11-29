@@ -12,7 +12,7 @@ import { Boton, Campo, Cargando, Encabezado, Hoja, IconoWhatsApp, Inicial, Mensa
 // Lo que necesita la hoja para mostrar y cobrar una mitad
 export type CobroHoja = {
   id: number; numero: number; monto: number; vence: string; pagado: number;
-  venta_fecha: string; nombre: string; telefono: string; pagos?: Pago[]; tipo?: "venta" | "deuda"; debeTotal?: number;
+  venta_fecha: string; nombre: string; telefono: string; pagos?: Pago[]; tipo?: "venta" | "deuda" | "borrador"; debeTotal?: number;
 };
 
 export function SelectorForma({ valor, cambiar }: { valor: Forma; cambiar: (f: Forma) => void }) {

@@ -144,6 +144,7 @@ export function Clientas({ alSalir }: { alSalir: () => void }) {
                         {c.ultima ? `${c.compras === 1 ? "1 compra" : `${c.compras} compras`} · última ${fechaCorta(c.ultima)}` : "Sin compras todavía"}
                       </span>
                     </span>
+                    {c.a_prueba > 0 && <span className="shrink-0 rounded-full bg-menta px-2.5 py-1 text-[12px] font-semibold text-agua">A prueba</span>}
                     {c.debe > 0.5 && <span className="cifra shrink-0 rounded-full bg-alerta-f px-2.5 py-1 text-[12px] font-semibold text-alerta">Debe {plata(c.debe)}</span>}
                   </button>
                 </li>

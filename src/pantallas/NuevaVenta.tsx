@@ -82,8 +82,10 @@ export function ElegirClienta({ abierta, alCerrar, alElegir, titulo = "¿A quié
   );
 }
 
-export function NuevaVenta({ clientaId: inicial, ventaId }: { clientaId?: number; ventaId?: number }) {
+export function NuevaVenta({ clientaId: inicial, ventaId, borradorId }: { clientaId?: number; ventaId?: number; borradorId?: number }) {
   const editando = !!ventaId;
+  // esBorrador: se está editando un borrador "a prueba" (sin pagos, precios opcionales)
+  const [esBorrador, setEsBorrador] = useState(false);
   const [clientaId, setClientaId] = useState<number | null>(inicial ?? null);
   const [eligiendo, setEligiendo] = useState(!inicial);
   const [nombre, setNombre] = useState<string | null>(null);
@@ -110,10 +112,18 @@ export function NuevaVenta({ clientaId: inicial, ventaId }: { clientaId?: number
     if (!inicial) return;
     api<Clienta>(`clientas/${inicial}`).then((c) => {
       setNombre(c.nombre);
-      if (!ventaId) return;
-      // Editar: carga lo que ya tiene la venta
-      const v = c.ventas.find((x) => x.id === ventaId);
+      const cargarDe = ventaId ?? borradorId;
+      if (!cargarDe) return;
+      // Editar (o confirmar un borrador): carga lo que ya tiene
+      const v = c.ventas.find((x) => x.id === cargarDe);
       if (!v) return setError("No encontré esa venta.");
+      if (v.tipo === "borrador") {
+        if (ventaId) setEsBorrador(true);
+        setFecha(borradorId ? hoyIso() : v.fecha);
+        setNotas(v.notas);
+        setFilas(v.items.length ? v.items.map((i) => ({ clave: siguiente++, prenda: i.prenda, cantidad: i.cantidad, precio: i.precio ? i.precio.toLocaleString("es-AR") : "" })) : [filaNueva()]);
+        return;
+      }
       setFecha(v.fecha);
       setNotas(v.notas);
       const sinPrecios = v.items.every((i) => !i.precio);
@@ -123,7 +133,7 @@ export function NuevaVenta({ clientaId: inicial, ventaId }: { clientaId?: number
             precio: i.precio ? i.precio.toLocaleString("es-AR") : sinPrecios && n === 0 ? v.total.toLocaleString("es-AR") : "" }))
         : [{ ...filaNueva(), prenda: "Prenda", precio: v.total.toLocaleString("es-AR") }]);
     }).catch((e) => setError(e.message));
-  }, [inicial, ventaId]);
+  }, [inicial, ventaId, borradorId]);
 
   useEffect(() => {
     if (enfocar.current == null) return;
@@ -145,9 +155,31 @@ export function NuevaVenta({ clientaId: inicial, ventaId }: { clientaId?: number
   const dosCuotas = pagaHoy === "nada" && enDos;
   const parcialMal = pagaHoy === "parcial" && (pagoParcial <= 0 || pagoParcial >= total);
 
+  const prendasBorrador = () => filas.filter((f) => f.prenda.trim()).map((f) => ({ prenda: f.prenda.trim(), cantidad: f.cantidad, precio: Math.round(valor(f.precio)) || 0 }));
+
+  // Borrador: guardar lo que se está probando, sin pagos y con precio opcional
+  async function guardarBorrador(confirmarDespues = false) {
+    setError("");
+    if (!clientaId) { setEligiendo(true); return setError("Elegí a quién se lo dejaste."); }
+    if (!prendasBorrador().length) return setError("Cargá al menos una prenda.");
+    setGuardando(true);
+    try {
+      let id = ventaId;
+      if (esBorrador && ventaId) await api(`ventas/${ventaId}`, { metodo: "PUT", datos: { fecha, notas, items: prendasBorrador() } });
+      else id = (await api<{ id: number }>("ventas", { datos: { clienta_id: clientaId, fecha, notas, borrador: true, items: prendasBorrador() } })).id;
+      if (confirmarDespues) { ir(`/clienta/${clientaId}/venta?borrador=${id}`, true); return; }
+      avisar("Borrador guardado");
+      ir(`/clienta/${clientaId}`, true);
+    } catch (err) {
+      setError((err as Error).message);
+      setGuardando(false);
+    }
+  }
+
   async function guardar(e: FormEvent) {
     e.preventDefault();
     setError("");
+    if (esBorrador) return guardarBorrador();
     if (!clientaId) { setEligiendo(true); return setError("Elegí a quién le vendiste."); }
     const sinPrecio = filas.find((f) => f.prenda.trim() && !(valor(f.precio) > 0));
     if (sinPrecio) return setError(`Falta el precio de "${sinPrecio.prenda.trim()}".`);
@@ -176,7 +208,7 @@ export function NuevaVenta({ clientaId: inicial, ventaId }: { clientaId?: number
     try {
       await api("ventas", {
         datos: {
-          clienta_id: clientaId, fecha, notas, paga_hoy: dosCuotas ? "cuotas" : pagaHoy, forma, total, pagado: pagoParcial, vence, vence1: venceC1, vence2: venceC2,
+          clienta_id: clientaId, fecha, notas, desde_borrador: borradorId, paga_hoy: dosCuotas ? "cuotas" : pagaHoy, forma, total, pagado: pagoParcial, vence, vence1: venceC1, vence2: venceC2,
           items: filas.filter((f) => f.prenda.trim() || valor(f.precio) > 0).map((f) => ({ prenda: f.prenda.trim() || "Prenda", cantidad: f.cantidad, precio: Math.round(valor(f.precio)) })),
         },
       });
@@ -202,7 +234,9 @@ export function NuevaVenta({ clientaId: inicial, ventaId }: { clientaId?: number
       <div className="px-4 pt-[max(env(safe-area-inset-top),8px)]">
         <Volver a={inicial ? `/clienta/${inicial}` : "/"} texto={inicial ? nombre || "Volver" : "Clientas"} />
       </div>
-      <h1 className="entra px-5 pb-4 pt-1 text-[28px] leading-tight">{editando ? "Editar venta" : "Nueva venta"}</h1>
+      <h1 className="entra px-5 pb-4 pt-1 text-[28px] leading-tight">{esBorrador ? "A prueba" : borradorId ? "Confirmar venta" : editando ? "Editar venta" : "Nueva venta"}</h1>
+      {esBorrador && <p className="entra -mt-2 px-5 pb-4 text-[14px] text-gris">Sacá lo que devolvió y sumá lo que se queda. Cuando decida, tocá "Confirmar venta".</p>}
+      {borradorId && <p className="entra -mt-2 px-5 pb-4 text-[14px] text-gris">Revisá lo que se queda, poné los precios y cómo te paga.</p>}
 
       <form onSubmit={guardar} className="flex flex-col gap-4 px-5">
         {!inicial && (
@@ -240,7 +274,7 @@ export function NuevaVenta({ clientaId: inicial, ventaId }: { clientaId?: number
                   )}
                 </div>
                 <div className="mt-2 grid grid-cols-[1fr_auto] items-end gap-2">
-                  <Campo etiqueta={f.cantidad > 1 ? "Precio de cada una" : "Precio"}>
+                  <Campo etiqueta={`${f.cantidad > 1 ? "Precio de cada una" : "Precio"}${esBorrador ? " (opcional)" : ""}`}>
                     <input className={`${claseInput} cifra`} value={f.precio} onChange={(e) => cambiar(f.clave, { precio: conPuntos(e.target.value) })} inputMode="numeric" placeholder="$ 0" />
                   </Campo>
                   <div>
@@ -269,7 +303,8 @@ export function NuevaVenta({ clientaId: inicial, ventaId }: { clientaId?: number
             <span className="text-[15px] font-medium">Total</span>
             <span className="cifra text-[28px] font-bold tracking-tight">{plata(total)}</span>
           </div>
-          {editando && <p className="mt-2 text-[13px] text-[#2f4a45]">Lo que falta cobrar se ajusta solo al total nuevo. Los pagos y las fechas se cambian desde cada cobro.</p>}
+          {esBorrador && <p className="mt-2 text-[13px] text-[#2f4a45]">Es un borrador: no cuenta como venta ni como deuda. El precio es opcional.</p>}
+          {editando && !esBorrador && <p className="mt-2 text-[13px] text-[#2f4a45]">Lo que falta cobrar se ajusta solo al total nuevo. Los pagos y las fechas se cambian desde cada cobro.</p>}
 
           {!editando && <>
           <p className="mb-2 mt-4 text-[13px] font-medium text-[#2f4a45]">¿Cuánto te paga hoy?</p>
@@ -359,7 +394,19 @@ export function NuevaVenta({ clientaId: inicial, ventaId }: { clientaId?: number
         </div>
 
         <MensajeError texto={error} />
-        <Boton tipo="submit" cargando={guardando} disabled={total <= 0 || (!editando && parcialMal)}>{editando ? "Guardar cambios" : "Guardar venta"}{total > 0 && ` · ${plata(total)}`}</Boton>
+        {esBorrador ? (
+          <div className="flex flex-col gap-2">
+            <Boton onClick={() => guardarBorrador(true)} cargando={guardando}>Confirmar venta</Boton>
+            <Boton variante="borde" tipo="submit" disabled={guardando}>Guardar borrador</Boton>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <Boton tipo="submit" cargando={guardando} disabled={total <= 0 || (!editando && parcialMal)}>{editando ? "Guardar cambios" : "Guardar venta"}{total > 0 && ` · ${plata(total)}`}</Boton>
+            {!editando && !borradorId && (
+              <Boton variante="borde" onClick={() => guardarBorrador()} disabled={guardando}>Guardar como borrador (a prueba)</Boton>
+            )}
+          </div>
+        )}
       </form>
       {!inicial && <ElegirClienta abierta={eligiendo} alCerrar={() => setEligiendo(false)} alElegir={elegir} />}
     </Pantalla>
