@@ -69,10 +69,8 @@ export function Tabs() {
 export function Logo({ grande }: { grande?: boolean }) {
   return (
     <span className={cn("crece flex shrink-0 items-center gap-2.5", grande && "flex-col gap-3")}>
-      <span aria-hidden className={cn("grid place-items-center rounded-full bg-agua font-serif text-white", grande ? "size-24 text-[60px]" : "size-11 text-[28px]")}>
-        <span className={grande ? "-mt-1.5" : "-mt-1"}>N</span>
-      </span>
-      <span className={cn("font-serif leading-none", grande ? "text-[30px]" : "text-[22px]")}>Fichero Naty</span>
+      <span aria-hidden className={cn("grid place-items-center rounded-full bg-agua font-bold text-white", grande ? "size-24 text-[44px]" : "size-11 text-[20px]")}>N</span>
+      <span className={cn("font-bold leading-none tracking-tight", grande ? "text-[26px]" : "text-[19px]")}>Fichero Naty</span>
     </span>
   );
 }
