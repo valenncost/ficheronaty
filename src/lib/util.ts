@@ -97,7 +97,7 @@ export function moverMes(mes: string, n: number) {
 export const nombreMes = (mes: string) => { const [a, m] = mes.split("-").map(Number); return `${MESES[m - 1][0].toUpperCase()}${MESES[m - 1].slice(1)} ${a}`; };
 export const mesCorto = (mes: string) => MESES_CORTOS[Number(mes.slice(5, 7)) - 1];
 export const saldo = (q: { monto: number; pagado: number }) => Math.max(0, Math.round(q.monto - q.pagado));
-export const textoCuota = (n: number) => (n === 1 ? "1ª mitad" : "2ª mitad");
+export const textoCuota = (n: number) => (n === 1 ? "1er pago" : "2º pago");
 export function cuandoVence(iso: string) {
   const d = diasEntre(hoyIso(), iso);
   if (d === 0) return "Vence hoy";

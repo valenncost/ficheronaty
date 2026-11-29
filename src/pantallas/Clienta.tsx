@@ -22,7 +22,7 @@ function EstadoCuota({ q, alTocar }: { q: Cuota; alTocar: () => void }) {
         <span className="block text-[14px] font-medium">{textoCuota(q.numero)} · <span className="cifra">{plata(q.monto)}</span></span>
         <span className={cn("block text-[12.5px]", vencida ? "font-medium text-peligro" : "text-gris")}>
           {falta <= 0
-            ? `Pagada${q.pagos.length ? ` el ${fechaCorta(q.pagos[q.pagos.length - 1].fecha)}` : ""}`
+            ? `Pagado${q.pagos.length ? ` el ${fechaCorta(q.pagos[q.pagos.length - 1].fecha)}` : ""}`
             : `${q.pagado > 0 ? `Falta ${plata(falta)} · ` : ""}${cuandoVence(q.vence)}`}
         </span>
       </span>
@@ -129,8 +129,8 @@ export function FichaClienta({ id }: { id: number }) {
                     <span className="min-w-0">
                       <span className="block text-[15px] font-semibold">{fechaLarga(v.fecha)}</span>
                       <span className="block truncate text-[13px] text-gris">
-                        {prendas === 1 ? "1 prenda" : `${prendas} prendas`}
-                        {!expandida && ` · ${v.items.map((i) => i.prenda).join(", ")}`}
+                        {prendas === 0 ? "Sin detalle de prendas" : prendas === 1 ? "1 prenda" : `${prendas} prendas`}
+                        {!expandida && prendas > 0 && ` · ${v.items.map((i) => i.prenda).join(", ")}`}
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
@@ -140,17 +140,16 @@ export function FichaClienta({ id }: { id: number }) {
                   </button>
                   {expandida && (
                     <div className={n === 0 ? undefined : "despliega"}>
-                      <ul className="mt-3 flex flex-col gap-1.5 border-b border-linea pb-3">
-                        {v.items.map((i) => (
-                          <li key={i.id} className="flex items-baseline gap-2 text-[14.5px]">
-                            <span className="min-w-0 flex-1 truncate">
+                      {v.items.length > 0 && (
+                        <ul className="mt-3 flex flex-col gap-1.5 border-b border-linea pb-3">
+                          {v.items.map((i) => (
+                            <li key={i.id} className="truncate text-[14.5px]">
                               {i.cantidad > 1 && <span className="font-semibold">{i.cantidad} × </span>}{i.prenda}
                               {i.talle && <span className="text-gris"> · talle {i.talle}</span>}
-                            </span>
-                            <span className="cifra font-semibold">{plata(i.precio * i.cantidad)}</span>
-                          </li>
-                        ))}
-                      </ul>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                       <div className="mt-1.5">
                         {v.cuotas.map((q) => <EstadoCuota key={q.id} q={q} alTocar={() => abrirCobro(q, v)} />)}
                       </div>

@@ -7,18 +7,20 @@ import { cn, ir } from "@/lib/navegacion";
 import { Boton, Campo, Cargando, MensajeError, Pantalla, Volver, avisar, claseInput, orden } from "@/ui";
 import { SelectorForma } from "@/pantallas/Cobros";
 
-type Fila = { clave: number; prenda: string; talle: string; cantidad: number; costo: string; precio: string };
-type PagaHoy = "mitad" | "todo" | "nada";
+type Fila = { clave: number; prenda: string; talle: string; cantidad: number };
+type PagaHoy = "todo" | "mitad" | "parcial" | "nada";
 
 let siguiente = 1;
-const filaNueva = (): Fila => ({ clave: siguiente++, prenda: "", talle: "", cantidad: 1, costo: "", precio: "" });
+const filaNueva = (): Fila => ({ clave: siguiente++, prenda: "", talle: "", cantidad: 1 });
 const valor = (s: string) => { const n = leerPlata(s); return isNaN(n) ? 0 : n; };
 
 export function NuevaVenta({ clientaId }: { clientaId: number }) {
   const [nombre, setNombre] = useState<string | null>(null);
   const [fecha, setFecha] = useState(hoyIso());
   const [filas, setFilas] = useState<Fila[]>([filaNueva()]);
+  const [precio, setPrecio] = useState("");
   const [pagaHoy, setPagaHoy] = useState<PagaHoy>("mitad");
+  const [pagado, setPagado] = useState("");
   const [forma, setForma] = useState<Forma>("");
   const [notas, setNotas] = useState("");
   const [error, setError] = useState("");
@@ -39,28 +41,24 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
   const agregar = () => { const n = filaNueva(); enfocar.current = n.clave; setFilas((f) => [...f, n]); };
   const sacar = (clave: number) => setFilas((f) => (f.length > 1 ? f.filter((x) => x.clave !== clave) : f));
 
-  const total = Math.round(filas.reduce((s, f) => s + f.cantidad * valor(f.precio), 0));
-  const costo = Math.round(filas.reduce((s, f) => s + f.cantidad * valor(f.costo), 0));
-  const ganancia = total - costo;
-  const mitad1 = Math.ceil(total / 2);
-  const mitad2 = total - mitad1;
-  const sinCosto = filas.some((f) => f.prenda.trim() && f.precio && !f.costo);
+  const total = Math.round(valor(precio));
+  const pagoParcial = Math.round(valor(pagado));
+  const hoyPaga = pagaHoy === "todo" ? total : pagaHoy === "mitad" ? Math.ceil(total / 2) : pagaHoy === "parcial" ? Math.min(pagoParcial, total) : 0;
+  const falta = total - hoyPaga;
+  const parcialMal = pagaHoy === "parcial" && (pagoParcial <= 0 || pagoParcial >= total);
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
     setError("");
-    const usadas = filas.filter((f) => f.prenda.trim() || f.precio || f.costo);
-    if (!usadas.length) return setError("Cargá al menos una prenda.");
-    for (const f of usadas) {
-      if (!f.prenda.trim()) return setError("A una prenda le falta el nombre.");
-      if (!(valor(f.precio) > 0)) return setError(`Falta el precio de "${f.prenda.trim()}".`);
-    }
+    if (!(total > 0)) return setError("Poné cuánto sale.");
+    if (pagaHoy === "parcial" && !(pagoParcial > 0)) return setError("Poné cuánto te pagó.");
+    if (pagaHoy === "parcial" && pagoParcial >= total) return setError("Si te pagó todo, elegí \"Todo\".");
     setGuardando(true);
     try {
       await api("ventas", {
         datos: {
-          clienta_id: clientaId, fecha, notas, paga_hoy: pagaHoy, forma,
-          items: usadas.map((f) => ({ prenda: f.prenda, talle: f.talle, cantidad: f.cantidad, costo: valor(f.costo), precio: valor(f.precio) })),
+          clienta_id: clientaId, fecha, notas, paga_hoy: pagaHoy, forma, total, pagado: pagoParcial,
+          items: filas.filter((f) => f.prenda.trim()).map((f) => ({ prenda: f.prenda, talle: f.talle, cantidad: f.cantidad })),
         },
       });
       avisar("Venta anotada");
@@ -76,7 +74,7 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
   const opcion = (v: PagaHoy, t: string) => (
     <button
       type="button" onClick={() => setPagaHoy(v)} aria-pressed={pagaHoy === v}
-      className={cn("h-11 flex-1 rounded-[13px] text-[14px] font-semibold transition-colors", pagaHoy === v ? "bg-white text-tinta shadow-sm" : "text-gris")}
+      className={cn("h-11 rounded-[13px] text-[13.5px] font-semibold transition-colors", pagaHoy === v ? "bg-white text-tinta shadow-sm" : "text-gris")}
     >{t}</button>
   );
 
@@ -95,7 +93,7 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
         </div>
 
         <section className="entra" style={orden(2)}>
-          <h2 className="pb-2 text-[13px] font-medium tracking-normal text-gris">Prendas</h2>
+          <h2 className="pb-2 text-[13px] font-medium tracking-normal text-gris">Qué se llevó</h2>
           <ul className="flex flex-col gap-2.5">
             {filas.map((f, n) => (
               <li key={f.clave} className="despliega rounded-[20px] border border-linea bg-white p-3">
@@ -112,14 +110,6 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
                       <X className="size-5" aria-hidden />
                     </button>
                   )}
-                </div>
-                <div className="mt-2 grid grid-cols-[1fr_1fr] gap-2">
-                  <Campo etiqueta="Le costó a vos">
-                    <input className={claseInput} value={f.costo} onChange={(e) => cambiar(f.clave, { costo: conPuntos(e.target.value) })} inputMode="numeric" placeholder="$ 0" />
-                  </Campo>
-                  <Campo etiqueta="Se la vendés a">
-                    <input className={claseInput} value={f.precio} onChange={(e) => cambiar(f.clave, { precio: conPuntos(e.target.value) })} inputMode="numeric" placeholder="$ 0" />
-                  </Campo>
                 </div>
                 <div className="mt-2 grid grid-cols-[1fr_auto] items-end gap-2">
                   <Campo etiqueta="Talle">
@@ -147,35 +137,47 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
         </section>
 
         <section className="entra rounded-[20px] bg-menta p-4" style={orden(3)}>
-          <div className="flex items-baseline justify-between">
-            <span className="text-[15px] font-medium">Total</span>
-            <span className="cifra text-[26px] font-bold tracking-tight">{plata(total)}</span>
-          </div>
-          {total > 0 && (
-            <p className="mt-0.5 text-right text-[13px] text-[#2f4a45]">
-              Ganás <span className="cifra font-semibold">{plata(ganancia)}</span>
-              {sinCosto && " (hay prendas sin costo)"}
-            </p>
-          )}
+          <Campo etiqueta="Cuánto sale todo">
+            <input
+              className={`${claseInput} cifra h-14 text-[22px] font-bold`} value={precio} onChange={(e) => setPrecio(conPuntos(e.target.value))}
+              inputMode="numeric" placeholder="$ 0"
+            />
+          </Campo>
 
           <p className="mb-2 mt-4 text-[13px] font-medium text-[#2f4a45]">¿Cuánto te paga hoy?</p>
-          <div className="flex gap-1 rounded-2xl bg-menta-2/60 p-1" role="group" aria-label="Cuánto te paga hoy">
-            {opcion("mitad", "La mitad")}
+          <div className="grid grid-cols-4 gap-1 rounded-2xl bg-menta-2/60 p-1" role="group" aria-label="Cuánto te paga hoy">
             {opcion("todo", "Todo")}
+            {opcion("mitad", "La mitad")}
+            {opcion("parcial", "Parcial")}
             {opcion("nada", "Nada")}
           </div>
 
-          {total > 0 && (
-            <ul className="mt-3 flex flex-col gap-1 text-[14px]">
+          {pagaHoy === "parcial" && (
+            <div className="despliega mt-3">
+              <Campo etiqueta="Cuánto te pagó">
+                <input className={`${claseInput} cifra`} value={pagado} onChange={(e) => setPagado(conPuntos(e.target.value))} inputMode="numeric" placeholder="$ 0" autoFocus />
+              </Campo>
+            </div>
+          )}
+
+          {total > 0 && !parcialMal && (
+            <ul className="mt-3 flex flex-col gap-1.5 rounded-2xl bg-white/70 px-3.5 py-3 text-[14px]">
               <li className="flex justify-between gap-3">
-                <span>1ª mitad · {pagaHoy === "nada" ? `queda para el ${fechaLarga(fecha)}` : "cobrada hoy"}</span>
-                <span className="cifra font-semibold">{plata(mitad1)}</span>
+                <span>{pagaHoy === "nada" ? "No te paga hoy" : "Te paga hoy"}</span>
+                <span className="cifra font-semibold">{plata(hoyPaga)}</span>
               </li>
-              {mitad2 > 0 && (
-                <li className="flex justify-between gap-3">
-                  <span>2ª mitad · {pagaHoy === "todo" ? "cobrada hoy" : `vence el ${fechaLarga(sumarMes(fecha))}`}</span>
-                  <span className="cifra font-semibold">{plata(mitad2)}</span>
+              {pagaHoy === "nada" ? (
+                <>
+                  <li className="flex justify-between gap-3"><span>1er pago · para hoy</span><span className="cifra font-semibold">{plata(Math.ceil(total / 2))}</span></li>
+                  <li className="flex justify-between gap-3"><span>2º pago · vence el {fechaLarga(sumarMes(fecha))}</span><span className="cifra font-semibold">{plata(total - Math.ceil(total / 2))}</span></li>
+                </>
+              ) : falta > 0 ? (
+                <li className="flex justify-between gap-3 font-medium text-alerta">
+                  <span>Falta · vence el {fechaLarga(sumarMes(fecha))}</span>
+                  <span className="cifra font-semibold">{plata(falta)}</span>
                 </li>
+              ) : (
+                <li className="text-agua">Queda pagada</li>
               )}
             </ul>
           )}
@@ -194,7 +196,7 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
         </div>
 
         <MensajeError texto={error} />
-        <Boton tipo="submit" cargando={guardando} disabled={total <= 0}>Guardar venta{total > 0 && ` · ${plata(total)}`}</Boton>
+        <Boton tipo="submit" cargando={guardando} disabled={total <= 0 || parcialMal}>Guardar venta{total > 0 && ` · ${plata(total)}`}</Boton>
       </form>
     </Pantalla>
   );

@@ -92,10 +92,10 @@ export function HojaCobro({ cobro, alCerrar, alCambiar }: { cobro: CobroHoja | n
   return (
     <Hoja abierta={!!cobro} alCerrar={alCerrar} titulo={`${textoCuota(c.numero)} · ${c.nombre.split(" ")[0]}`}>
       <div className="rounded-[20px] border border-linea bg-white px-4 py-4">
-        <p className="text-[13px] text-gris">{falta > 0 ? "Falta cobrar" : "Pagada"}</p>
+        <p className="text-[13px] text-gris">{falta > 0 ? "Falta cobrar" : "Pagado"}</p>
         <p className="cifra mt-0.5 text-[32px] font-bold leading-none tracking-tight">{plata(falta > 0 ? falta : c.monto)}</p>
         <p className={cn("mt-2 text-[13.5px]", vencido ? "font-semibold text-peligro" : "text-gris")}>
-          {falta > 0 ? cuandoVence(c.vence) : "No debe nada de esta mitad"}
+          {falta > 0 ? cuandoVence(c.vence) : "No debe nada de este pago"}
           {c.pagado > 0 && falta > 0 && ` · ya te dio ${plata(c.pagado)} de ${plata(c.monto)}`}
         </p>
         <p className="mt-1 text-[13px] text-gris">Compra del {fechaLarga(c.venta_fecha)}</p>
@@ -152,7 +152,7 @@ export function HojaCobro({ cobro, alCerrar, alCambiar }: { cobro: CobroHoja | n
               <Campo etiqueta="Vence">
                 <input type="date" className={claseInput} value={vence} onChange={(e) => setVence(e.target.value)} />
               </Campo>
-              <Campo etiqueta="Monto de esta mitad">
+              <Campo etiqueta="Monto de este pago">
                 <input className={claseInput} value={monto} onChange={(e) => setMonto(conPuntos(e.target.value))} inputMode="numeric" />
               </Campo>
             </div>

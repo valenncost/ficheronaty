@@ -118,7 +118,6 @@ export function Numeros({ alSalir }: { alSalir: () => void }) {
 
   const d = datos && datos.mes === mes ? datos : null;
   const esActual = mes === mesActual();
-  const margen = d && d.vendido > 0 ? Math.round((d.ganancia / d.vendido) * 100) : null;
 
   return (
     <Pantalla conTabs>
@@ -151,8 +150,8 @@ export function Numeros({ alSalir }: { alSalir: () => void }) {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <Tile i={3} titulo="Vendiste" valor={plata(d.vendido)} detalle={d.clientas === 1 ? "a 1 clienta" : `a ${d.clientas} clientas`} />
-                <Tile i={4} titulo="Ganancia por prendas" valor={d.costo > 0 ? plata(d.ganancia) : "—"} detalle={d.costo > 0 ? (margen != null ? `te quedás con el ${margen}%` : undefined) : "cargá el costo en cada venta"} />
+                <Tile i={3} titulo="Vendiste" valor={plata(d.vendido)} detalle="en ventas del mes" />
+                <Tile i={4} titulo="Clientas" valor={String(d.clientas)} detalle="te compraron este mes" />
                 <Tile i={5} titulo="Ventas" valor={String(d.ventas)} detalle={d.ventas ? `${plata(d.vendido / d.ventas)} por venta` : undefined} />
                 <Tile i={6} titulo="Prendas vendidas" valor={String(d.prendas)} />
               </div>

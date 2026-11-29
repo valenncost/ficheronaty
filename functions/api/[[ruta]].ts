@@ -332,38 +332,36 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     const existe = await db.prepare("SELECT id FROM clientas WHERE id = ?").bind(clientaId).first();
     if (!existe) return error("No existe esa clienta.", 404);
 
+    // Prendas: solo para saber qué se llevó (nombre, talle, cantidad). El precio va en el total.
     const items = (Array.isArray(b.items) ? b.items : []).map((i: any) => ({
-      prenda: texto(i?.prenda, 120), talle: texto(i?.talle, 20),
-      cantidad: Math.floor(numero(i?.cantidad) || 1), costo: numero(i?.costo), precio: numero(i?.precio),
-    }));
-    if (!items.length) return error("Cargá al menos una prenda.");
-    for (const i of items) {
-      if (!i.prenda) return error("A una prenda le falta el nombre.");
-      if (!(i.cantidad >= 1 && i.cantidad <= 999)) return error(`Revisá la cantidad de "${i.prenda}".`);
-      if (!plataValida(i.precio)) return error(`Falta el precio de "${i.prenda}".`);
-      if (isNaN(i.costo)) i.costo = 0;
-      if (!plataValida(i.costo)) return error(`Revisá el costo de "${i.prenda}".`);
-    }
-    const total = Math.round(items.reduce((s, i) => s + i.cantidad * i.precio, 0));
-    const costo = Math.round(items.reduce((s, i) => s + i.cantidad * i.costo, 0));
-    if (total <= 0) return error("El total tiene que ser mayor a $ 0.");
+      prenda: texto(i?.prenda, 120), talle: texto(i?.talle, 20), cantidad: Math.floor(numero(i?.cantidad) || 1),
+    })).filter((i) => i.prenda);
+    for (const i of items) if (!(i.cantidad >= 1 && i.cantidad <= 999)) return error(`Revisá la cantidad de "${i.prenda}".`);
+    const total = Math.round(numero(b.total));
+    if (!(total > 0 && total < 1e10)) return error("Poné cuánto sale.");
 
-    const pagaHoy = ["mitad", "todo", "nada"].includes(b.paga_hoy as string) ? (b.paga_hoy as string) : "mitad";
+    // Cómo se reparte: lo que paga hoy (1er pago) y lo que queda para dentro de un mes (2º pago)
+    const pagaHoy = ["mitad", "todo", "nada", "parcial"].includes(b.paga_hoy as string) ? (b.paga_hoy as string) : "mitad";
     const fp = forma(b.forma);
-    const mitad1 = Math.ceil(total / 2);
-    const mitad2 = total - mitad1;
+    let pago1 = Math.ceil(total / 2);
+    if (pagaHoy === "todo") pago1 = total;
+    if (pagaHoy === "parcial") {
+      pago1 = Math.round(numero(b.pagado));
+      if (!(pago1 > 0)) return error("Poné cuánto te pagó.");
+      if (pago1 >= total) return error("Si te pagó todo, elegí \"Todo\".");
+    }
+    const pago2 = total - pago1;
 
     const venta = await db.prepare("INSERT INTO ventas (clienta_id, fecha, total, costo, notas) VALUES (?, ?, ?, ?, ?) RETURNING id")
-      .bind(clientaId, fecha, total, costo, texto(b.notas, 2000)).first<{ id: number }>();
+      .bind(clientaId, fecha, total, 0, texto(b.notas, 2000)).first<{ id: number }>();
     const vid = venta!.id;
     const cuota = (n: number) => `(SELECT id FROM cuotas WHERE venta_id = ${vid} AND numero = ${n})`;
     const ops: D1PreparedStatement[] = items.map((i) =>
-      db.prepare("INSERT INTO venta_items (venta_id, prenda, talle, cantidad, costo, precio) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(vid, i.prenda, i.talle, i.cantidad, Math.round(i.costo), Math.round(i.precio)));
-    ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(vid, mitad1, fecha));
-    if (mitad2 > 0) ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 2, ?, ?)").bind(vid, mitad2, sumarMes(fecha)));
-    if (pagaHoy !== "nada") ops.push(db.prepare(`INSERT INTO pagos (cuota_id, fecha, monto, forma) VALUES (${cuota(1)}, ?, ?, ?)`).bind(fecha, mitad1, fp));
-    if (pagaHoy === "todo" && mitad2 > 0) ops.push(db.prepare(`INSERT INTO pagos (cuota_id, fecha, monto, forma) VALUES (${cuota(2)}, ?, ?, ?)`).bind(fecha, mitad2, fp));
+      db.prepare("INSERT INTO venta_items (venta_id, prenda, talle, cantidad, costo, precio) VALUES (?, ?, ?, ?, 0, 0)")
+        .bind(vid, i.prenda, i.talle, i.cantidad));
+    ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(vid, pago1, fecha));
+    if (pago2 > 0) ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 2, ?, ?)").bind(vid, pago2, sumarMes(fecha)));
+    if (pagaHoy !== "nada") ops.push(db.prepare(`INSERT INTO pagos (cuota_id, fecha, monto, forma) VALUES (${cuota(1)}, ?, ?, ?)`).bind(fecha, pago1, fp));
     try {
       await db.batch(ops);
     } catch (e) {
