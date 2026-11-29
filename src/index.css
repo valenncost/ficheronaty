@@ -38,6 +38,8 @@ body {
   input, textarea, select, button { font: inherit; color: inherit; }
 }
 :focus-visible { outline: 2px solid var(--color-agua); outline-offset: 2px; border-radius: 6px; }
+/* Los campos ya marcan el foco con el borde verde */
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
 .cifra { font-variant-numeric: tabular-nums; }
 .sin-barra { scrollbar-width: none; }
 .sin-barra::-webkit-scrollbar { display: none; }

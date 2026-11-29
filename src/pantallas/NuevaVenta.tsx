@@ -15,7 +15,7 @@ const filaNueva = (): Fila => ({ clave: siguiente++, prenda: "", precio: "", can
 const valor = (s: string) => { const n = leerPlata(s); return isNaN(n) ? 0 : n; };
 
 // Elegir clienta desde el inicio: buscar por nombre o crearla ahí mismo
-export function ElegirClienta({ abierta, alCerrar, alElegir }: { abierta: boolean; alCerrar: () => void; alElegir: (c: { id: number; nombre: string }) => void }) {
+export function ElegirClienta({ abierta, alCerrar, alElegir, titulo = "¿A quién le vendiste?" }: { abierta: boolean; alCerrar: () => void; alElegir: (c: { id: number; nombre: string }) => void; titulo?: string }) {
   const [clientas, setClientas] = useState<ClientaResumen[] | null>(null);
   const [buscar, setBuscar] = useState("");
   const [telefono, setTelefono] = useState("");
@@ -45,7 +45,7 @@ export function ElegirClienta({ abierta, alCerrar, alElegir }: { abierta: boolea
   }
 
   return (
-    <Hoja abierta={abierta} alCerrar={alCerrar} titulo="¿A quién le vendiste?">
+    <Hoja abierta={abierta} alCerrar={alCerrar} titulo={titulo}>
       <label className="flex h-12 items-center gap-2.5 rounded-2xl border border-linea bg-white px-4 focus-within:border-agua">
         <Search className="size-[18px] text-gris" aria-hidden />
         <span className="sr-only">Buscar clienta</span>

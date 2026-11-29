@@ -80,7 +80,7 @@ export function NuevaDeuda({ clientaId: inicial, volver }: { clientaId?: number;
 
       {!inicial && (
         <ElegirClienta
-          abierta={eligiendo} alCerrar={() => setEligiendo(false)}
+          abierta={eligiendo} alCerrar={() => setEligiendo(false)} titulo="¿Quién te debe?"
           alElegir={(c) => { setClientaId(c.id); setNombre(c.nombre); setEligiendo(false); setError(""); }}
         />
       )}
