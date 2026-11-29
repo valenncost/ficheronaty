@@ -338,9 +338,11 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     // Prendas: solo para saber qué se llevó (nombre, talle, cantidad). El precio va en el total.
     const items = (Array.isArray(b.items) ? b.items : []).map((i: any) => ({
       prenda: texto(i?.prenda, 120), talle: texto(i?.talle, 20), cantidad: Math.floor(numero(i?.cantidad) || 1),
+      precio: Math.max(0, Math.round(numero(i?.precio) || 0)),
     })).filter((i) => i.prenda);
     for (const i of items) if (!(i.cantidad >= 1 && i.cantidad <= 999)) return error(`Revisá la cantidad de "${i.prenda}".`);
-    const total = Math.round(numero(b.total));
+    const sumaPrendas = items.reduce((t, i) => t + i.cantidad * i.precio, 0);
+    const total = sumaPrendas > 0 ? sumaPrendas : Math.round(numero(b.total));
     if (!(total > 0 && total < 1e10)) return error("Poné cuánto sale.");
 
     // Cómo se reparte: lo que paga hoy (1er pago) y lo que queda para dentro de un mes (2º pago)
@@ -360,8 +362,8 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     const vid = venta!.id;
     const cuota = (n: number) => `(SELECT id FROM cuotas WHERE venta_id = ${vid} AND numero = ${n})`;
     const ops: D1PreparedStatement[] = items.map((i) =>
-      db.prepare("INSERT INTO venta_items (venta_id, prenda, talle, cantidad, costo, precio) VALUES (?, ?, ?, ?, 0, 0)")
-        .bind(vid, i.prenda, i.talle, i.cantidad));
+      db.prepare("INSERT INTO venta_items (venta_id, prenda, talle, cantidad, costo, precio) VALUES (?, ?, ?, ?, 0, ?)")
+        .bind(vid, i.prenda, i.talle, i.cantidad, i.precio));
     ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(vid, pago1, fecha));
     const venceElegido = texto(b.vence, 10);
     const vence2 = esFecha(venceElegido) && venceElegido >= fecha ? venceElegido : sumarMes(fecha);

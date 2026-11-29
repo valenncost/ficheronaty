@@ -7,11 +7,11 @@ import { cn, ir } from "@/lib/navegacion";
 import { Boton, Campo, Cargando, Hoja, Inicial, MensajeError, Pantalla, SelectorVence, Volver, avisar, calcularVence, claseInput, orden, type ModoVence } from "@/ui";
 import { SelectorForma } from "@/pantallas/Cobros";
 
-type Fila = { clave: number; prenda: string; talle: string; cantidad: number };
+type Fila = { clave: number; prenda: string; precio: string; cantidad: number };
 type PagaHoy = "todo" | "mitad" | "parcial" | "nada";
 
 let siguiente = 1;
-const filaNueva = (): Fila => ({ clave: siguiente++, prenda: "", talle: "", cantidad: 1 });
+const filaNueva = (): Fila => ({ clave: siguiente++, prenda: "", precio: "", cantidad: 1 });
 const valor = (s: string) => { const n = leerPlata(s); return isNaN(n) ? 0 : n; };
 
 // Elegir clienta desde el inicio: buscar por nombre o crearla ahí mismo
@@ -88,7 +88,6 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
   const [nombre, setNombre] = useState<string | null>(null);
   const [fecha, setFecha] = useState(hoyIso());
   const [filas, setFilas] = useState<Fila[]>([filaNueva()]);
-  const [precio, setPrecio] = useState("");
   const [pagaHoy, setPagaHoy] = useState<PagaHoy>("mitad");
   const [pagado, setPagado] = useState("");
   const [modoVence, setModoVence] = useState<ModoVence>("mes");
@@ -115,7 +114,7 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
   const agregar = () => { const n = filaNueva(); enfocar.current = n.clave; setFilas((f) => [...f, n]); };
   const sacar = (clave: number) => setFilas((f) => (f.length > 1 ? f.filter((x) => x.clave !== clave) : f));
 
-  const total = Math.round(valor(precio));
+  const total = Math.round(filas.reduce((t, f) => t + f.cantidad * valor(f.precio), 0));
   const pagoParcial = Math.round(valor(pagado));
   const hoyPaga = pagaHoy === "todo" ? total : pagaHoy === "mitad" ? Math.ceil(total / 2) : pagaHoy === "parcial" ? Math.min(pagoParcial, total) : 0;
   const falta = total - hoyPaga;
@@ -126,7 +125,9 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
     e.preventDefault();
     setError("");
     if (!clientaId) { setEligiendo(true); return setError("Elegí a quién le vendiste."); }
-    if (!(total > 0)) return setError("Poné cuánto sale.");
+    const sinPrecio = filas.find((f) => f.prenda.trim() && !(valor(f.precio) > 0));
+    if (sinPrecio) return setError(`Falta el precio de "${sinPrecio.prenda.trim()}".`);
+    if (!(total > 0)) return setError("Poné el precio de lo que se llevó.");
     if (falta > 0 && !vence) return setError("Elegí para cuándo te paga lo que falta.");
     if (pagaHoy === "parcial" && !(pagoParcial > 0)) return setError("Poné cuánto te pagó.");
     if (pagaHoy === "parcial" && pagoParcial >= total) return setError("Si te pagó todo, elegí \"Todo\".");
@@ -135,11 +136,11 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
       await api("ventas", {
         datos: {
           clienta_id: clientaId, fecha, notas, paga_hoy: pagaHoy, forma, total, pagado: pagoParcial, vence,
-          items: filas.filter((f) => f.prenda.trim()).map((f) => ({ prenda: f.prenda, talle: f.talle, cantidad: f.cantidad })),
+          items: filas.filter((f) => f.prenda.trim() || valor(f.precio) > 0).map((f) => ({ prenda: f.prenda.trim() || "Prenda", cantidad: f.cantidad, precio: Math.round(valor(f.precio)) })),
         },
       });
       avisar("Venta anotada");
-      ir(inicial ? `/clienta/${clientaId}` : "/", true);
+      ir(`/clienta/${clientaId}`, true);
     } catch (err) {
       setError((err as Error).message);
       setGuardando(false);
@@ -198,8 +199,8 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
                   )}
                 </div>
                 <div className="mt-2 grid grid-cols-[1fr_auto] items-end gap-2">
-                  <Campo etiqueta="Talle">
-                    <input className={claseInput} value={f.talle} onChange={(e) => cambiar(f.clave, { talle: e.target.value })} autoComplete="off" placeholder="M, 40…" />
+                  <Campo etiqueta={f.cantidad > 1 ? "Precio de cada una" : "Precio"}>
+                    <input className={`${claseInput} cifra`} value={f.precio} onChange={(e) => cambiar(f.clave, { precio: conPuntos(e.target.value) })} inputMode="numeric" placeholder="$ 0" />
                   </Campo>
                   <div>
                     <span className="mb-1.5 block text-[13px] font-medium text-gris">Cantidad</span>
@@ -223,12 +224,10 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
         </section>
 
         <section className="entra rounded-[20px] bg-menta p-4" style={orden(3)}>
-          <Campo etiqueta="Cuánto sale todo">
-            <input
-              className={`${claseInput} cifra h-14 text-[22px] font-bold`} value={precio} onChange={(e) => setPrecio(conPuntos(e.target.value))}
-              inputMode="numeric" placeholder="$ 0"
-            />
-          </Campo>
+          <div className="flex items-baseline justify-between">
+            <span className="text-[15px] font-medium">Total</span>
+            <span className="cifra text-[28px] font-bold tracking-tight">{plata(total)}</span>
+          </div>
 
           <p className="mb-2 mt-4 text-[13px] font-medium text-[#2f4a45]">¿Cuánto te paga hoy?</p>
           <div className="grid grid-cols-4 gap-1 rounded-2xl bg-menta-2/60 p-1" role="group" aria-label="Cuánto te paga hoy">

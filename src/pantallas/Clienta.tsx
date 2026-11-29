@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Check, ChevronRight, Clock, HandCoins, MapPin, Pencil, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Clienta, Cuota, Venta } from "@/lib/tipos";
-import { cuandoVence, diasEntre, fechaCorta, fechaLarga, hoyIso, linkMaps, linkWhatsApp, plata, saldo, textoCuota } from "@/lib/util";
+import { cuandoVence, diasEntre, fechaCorta, fechaLarga, hoyIso, linkMaps, linkWhatsApp, mensajeDetalle, plata, saldo, textoCuota } from "@/lib/util";
 import { cn, ir } from "@/lib/navegacion";
 import {
   Boton, BotonFlotante, Campo, Cargando, CargandoFicha, IconoWhatsApp, Inicial, MensajeError, Pantalla, Volver, avisar, claseInput, orden,
@@ -45,6 +45,15 @@ export function FichaClienta({ id }: { id: number }) {
     await api(`ventas/${v.id}`, { metodo: "DELETE" });
     avisar("Compra borrada");
     cargar();
+  }
+
+  async function mandarDetalle(v: Venta) {
+    if (!c) return;
+    const texto = mensajeDetalle(c.nombre, v);
+    const wa = c.telefono ? linkWhatsApp(c.telefono, texto) : null;
+    if (wa) { window.open(wa, "_blank", "noopener"); return; }
+    try { await navigator.clipboard.writeText(texto); avisar("Detalle copiado: pegalo en WhatsApp"); }
+    catch { avisar("Cargale el teléfono para mandarlo"); }
   }
 
   if (error) return <Pantalla><div className="px-5 pt-4"><Volver a="/" texto="Clientas" /><p className="mt-6 text-peligro">{error}</p></div></Pantalla>;
@@ -145,9 +154,9 @@ export function FichaClienta({ id }: { id: number }) {
                       {v.items.length > 0 && (
                         <ul className="mt-3 flex flex-col gap-1.5 border-b border-linea pb-3">
                           {v.items.map((i) => (
-                            <li key={i.id} className="truncate text-[14.5px]">
-                              {i.cantidad > 1 && <span className="font-semibold">{i.cantidad} × </span>}{i.prenda}
-                              {i.talle && <span className="text-gris"> · talle {i.talle}</span>}
+                            <li key={i.id} className="flex items-baseline gap-2 text-[14.5px]">
+                              <span className="min-w-0 flex-1 truncate">{i.cantidad > 1 && <span className="font-semibold">{i.cantidad} × </span>}{i.prenda}</span>
+                              {i.precio > 0 && <span className="cifra font-semibold">{plata(i.precio * i.cantidad)}</span>}
                             </li>
                           ))}
                         </ul>
@@ -156,7 +165,12 @@ export function FichaClienta({ id }: { id: number }) {
                         {v.cuotas.map((q) => <EstadoCuota key={q.id} q={q} etiqueta={v.tipo === "deuda" ? "Deuda" : undefined} alTocar={() => abrirCobro(q, v)} />)}
                       </div>
                       {v.notas && v.tipo !== "deuda" && <p className="mt-1.5 whitespace-pre-line text-[14px] text-gris">{v.notas}</p>}
-                      <div className="mt-2 flex justify-end">
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        {v.tipo !== "deuda" ? (
+                          <button onClick={() => mandarDetalle(v)} className="flex h-10 items-center gap-1.5 rounded-xl bg-wa/10 px-3 text-[13.5px] font-semibold text-[#168a47]">
+                            <IconoWhatsApp /> Mandar detalle
+                          </button>
+                        ) : <span />}
                         <button onClick={() => borrarVenta(v)} className="flex h-10 items-center gap-1.5 rounded-xl px-2 text-[13px] text-gris">
                           <Trash2 className="size-4" aria-hidden /> {v.tipo === "deuda" ? "Borrar deuda" : "Borrar compra"}
                         </button>
