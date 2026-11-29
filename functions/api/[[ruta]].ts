@@ -381,19 +381,26 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
   // Deuda que ya existía (del cuaderno): no cuenta como venta del mes, solo como algo a cobrar
   if (ruta === "deudas" && metodo === "POST") {
     const b = await cuerpo();
-    const clientaId = numero(b.clienta_id);
+    let clientaId = numero(b.clienta_id);
+    const nombre = texto(b.nombre, 120).replace(/\s+/g, " ");
     const monto = Math.round(numero(b.monto));
     const vence = texto(b.vence, 10);
-    if (!Number.isInteger(clientaId)) return error("Falta la clienta.");
-    const existe = await db.prepare("SELECT id FROM clientas WHERE id = ?").bind(clientaId).first();
-    if (!existe) return error("No existe esa clienta.", 404);
     if (!(monto > 0 && monto < 1e10)) return error("Poné cuánto te debe.");
     if (!esFecha(vence)) return error("Elegí para cuándo te tiene que pagar.");
+    if (!Number.isInteger(clientaId)) {
+      // Por nombre: si ya existe (sin importar mayúsculas) la usa; si no, la crea
+      if (!nombre) return error("Poné el nombre de la clienta.");
+      const ya = await db.prepare("SELECT id FROM clientas WHERE lower(trim(nombre)) = lower(?)").bind(nombre).first<{ id: number }>();
+      clientaId = ya ? ya.id : (await db.prepare("INSERT INTO clientas (nombre) VALUES (?) RETURNING id").bind(nombre).first<{ id: number }>())!.id;
+    } else {
+      const existe = await db.prepare("SELECT id FROM clientas WHERE id = ?").bind(clientaId).first();
+      if (!existe) return error("No existe esa clienta.", 404);
+    }
     const hoy = esFecha(texto(b.hoy, 10)) ? texto(b.hoy, 10) : new Date().toISOString().slice(0, 10);
     const v = await db.prepare("INSERT INTO ventas (clienta_id, fecha, total, costo, notas, tipo) VALUES (?, ?, ?, 0, ?, 'deuda') RETURNING id")
       .bind(clientaId, hoy, monto, texto(b.detalle, 500)).first<{ id: number }>();
     await db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(v!.id, monto, vence).run();
-    return json({ id: v!.id }, 201);
+    return json({ id: v!.id, clienta_id: clientaId }, 201);
   }
 
   m = ruta.match(/^ventas\/(\d+)$/);
