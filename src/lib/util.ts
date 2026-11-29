@@ -107,9 +107,10 @@ export function cuandoVence(iso: string) {
   if (d < 7) return `Vence el ${diaCorto(iso)} ${fechaCorta(iso)}`;
   return `Vence el ${fechaCorta(iso)}`;
 }
-export function mensajeRecordatorio(nombre: string, monto: number, fechaVenta: string) {
+// Como lo escribe Naty: "Hola Vane! Te paso saldito $151.000" (con todo lo que debe)
+export function mensajeRecordatorio(nombre: string, totalDebe: number) {
   const primer = nombre.trim().split(/\s+/)[0] || "";
-  return `Hola ${primer}! ¿Cómo estás? Te escribo por los ${plata(monto)} que quedaron de la compra del ${fechaLarga(fechaVenta)}. Avisame cuando puedas así paso. ¡Gracias!`;
+  return `Hola ${primer}! Te paso saldito ${plata(totalDebe).replace("$ ", "$")}`;
 }
 export const linkMaps = (dir: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dir)}`;
 

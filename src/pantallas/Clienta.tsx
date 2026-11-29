@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Check, ChevronRight, Clock, HandCoins, MapPin, Pencil, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Clienta, Cuota, Venta } from "@/lib/tipos";
-import { cuandoVence, diasEntre, fechaCorta, fechaLarga, hoyIso, linkMaps, linkWhatsApp, mensajeDetalle, plata, saldo, textoCuota } from "@/lib/util";
+import { cuandoVence, diasEntre, fechaCorta, fechaLarga, hoyIso, linkMaps, linkWhatsApp, mensajeDetalle, mensajeRecordatorio, plata, saldo, textoCuota } from "@/lib/util";
 import { cn, ir } from "@/lib/navegacion";
 import {
   Boton, BotonFlotante, Campo, Cargando, CargandoFicha, IconoWhatsApp, Inicial, MensajeError, Pantalla, Volver, avisar, claseInput, orden,
@@ -63,7 +63,7 @@ export function FichaClienta({ id }: { id: number }) {
   const debe = c.ventas.reduce((s, v) => s + v.cuotas.reduce((t, q) => t + saldo(q), 0), 0);
   const compro = c.ventas.filter((v) => v.tipo !== "deuda").reduce((s, v) => s + v.total, 0);
   const compras = c.ventas.filter((v) => v.tipo !== "deuda").length;
-  const abrirCobro = (q: Cuota, v: Venta) => setCobro({ ...q, venta_fecha: v.fecha, nombre: c.nombre, telefono: c.telefono, tipo: v.tipo });
+  const abrirCobro = (q: Cuota, v: Venta) => setCobro({ ...q, venta_fecha: v.fecha, nombre: c.nombre, telefono: c.telefono, tipo: v.tipo, debeTotal: debe });
 
   return (
     <Pantalla>
@@ -97,6 +97,12 @@ export function FichaClienta({ id }: { id: number }) {
                 </a>
               )}
             </div>
+          )}
+          {debe > 0 && c.telefono && linkWhatsApp(c.telefono) && (
+            <a href={linkWhatsApp(c.telefono, mensajeRecordatorio(c.nombre, debe))!} target="_blank" rel="noopener" style={orden(3)}
+              className="entra mx-5 mb-3 flex h-11 items-center justify-center gap-2 rounded-2xl border border-alerta/30 bg-alerta-f text-[14.5px] font-semibold text-alerta transition-transform active:scale-[0.98]">
+              <IconoWhatsApp /> Pasarle el saldo · {plata(debe)}
+            </a>
           )}
           {c.telefono && !wa && <p className="mx-5 mb-3 text-[13px] text-gris">El teléfono no parece completo para armar el WhatsApp. Revisalo en Editar.</p>}
 

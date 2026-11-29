@@ -12,7 +12,7 @@ import { Boton, Campo, Cargando, Encabezado, Hoja, IconoWhatsApp, Inicial, Mensa
 // Lo que necesita la hoja para mostrar y cobrar una mitad
 export type CobroHoja = {
   id: number; numero: number; monto: number; vence: string; pagado: number;
-  venta_fecha: string; nombre: string; telefono: string; pagos?: Pago[]; tipo?: "venta" | "deuda";
+  venta_fecha: string; nombre: string; telefono: string; pagos?: Pago[]; tipo?: "venta" | "deuda"; debeTotal?: number;
 };
 
 export function SelectorForma({ valor, cambiar }: { valor: Forma; cambiar: (f: Forma) => void }) {
@@ -86,7 +86,8 @@ export function HojaCobro({ cobro, alCerrar, alCambiar }: { cobro: CobroHoja | n
     hacer(() => api(`pagos/${p.id}`, { metodo: "DELETE" }), "Pago borrado");
   }
 
-  const wa = falta > 0 ? linkWhatsApp(c.telefono, mensajeRecordatorio(c.nombre, falta, c.venta_fecha)) : null;
+  const debeTotal = Math.max(c.debeTotal ?? 0, falta);
+  const wa = falta > 0 ? linkWhatsApp(c.telefono, mensajeRecordatorio(c.nombre, debeTotal)) : null;
   const vencido = falta > 0 && diasEntre(hoyIso(), c.vence) < 0;
 
   return (
@@ -116,7 +117,7 @@ export function HojaCobro({ cobro, alCerrar, alCambiar }: { cobro: CobroHoja | n
 
           {wa && (
             <a href={wa} target="_blank" rel="noopener" className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-wa text-[15px] font-semibold text-white transition-transform active:scale-[0.98]">
-              <IconoWhatsApp /> Recordarle por WhatsApp
+              <IconoWhatsApp /> Pasarle el saldo · {plata(debeTotal)}
             </a>
           )}
         </div>
@@ -187,6 +188,11 @@ export function Cobros() {
   }, [cobros]);
 
   const total = (l: Cobro[]) => l.reduce((s, c) => s + saldo(c), 0);
+  const debePorClienta = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const c of cobros || []) m.set(c.clienta_id, (m.get(c.clienta_id) || 0) + saldo(c));
+    return m;
+  }, [cobros]);
   const deuda = total(cobros || []);
 
   const seccion = (titulo: string, lista: Cobro[], tono: "peligro" | "alerta" | "gris", base: number) =>
@@ -263,7 +269,7 @@ export function Cobros() {
       {seccion("Esta semana", grupos.semana, "alerta", 4 + grupos.vencidos.length)}
       {seccion("Próximos", grupos.proximos, "gris", 5 + grupos.vencidos.length + grupos.semana.length)}
 
-      <HojaCobro cobro={abierto} alCerrar={() => setAbierto(null)} alCambiar={cargar} />
+      <HojaCobro cobro={abierto ? { ...abierto, debeTotal: debePorClienta.get(abierto.clienta_id) } : null} alCerrar={() => setAbierto(null)} alCambiar={cargar} />
       <Tabs />
     </Pantalla>
   );
