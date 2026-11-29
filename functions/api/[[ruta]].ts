@@ -346,7 +346,7 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     if (!(total > 0 && total < 1e10)) return error("Poné cuánto sale.");
 
     // Cómo se reparte: lo que paga hoy (1er pago) y lo que queda para dentro de un mes (2º pago)
-    const pagaHoy = ["mitad", "todo", "nada", "parcial"].includes(b.paga_hoy as string) ? (b.paga_hoy as string) : "mitad";
+    const pagaHoy = ["mitad", "todo", "nada", "parcial", "cuotas"].includes(b.paga_hoy as string) ? (b.paga_hoy as string) : "mitad";
     const fp = forma(b.forma);
     let pago1 = Math.ceil(total / 2);
     if (pagaHoy === "todo" || pagaHoy === "nada") pago1 = total;
@@ -367,9 +367,13 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
       db.prepare("INSERT INTO venta_items (venta_id, prenda, talle, cantidad, costo, precio) VALUES (?, ?, ?, ?, 0, ?)")
         .bind(vid, i.prenda, i.talle, i.cantidad, i.precio));
     // Si no paga nada: una sola deuda por el total, para la fecha que eligió
-    ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(vid, pago1, pagaHoy === "nada" ? vence2 : fecha));
-    if (pago2 > 0) ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 2, ?, ?)").bind(vid, pago2, vence2));
-    if (pagaHoy !== "nada") ops.push(db.prepare(`INSERT INTO pagos (cuota_id, fecha, monto, forma) VALUES (${cuota(1)}, ?, ?, ?)`).bind(fecha, pago1, fp));
+    // "cuotas": no paga hoy, cada cuota con la fecha que eligió
+    const v1 = texto(b.vence1, 10), v2 = texto(b.vence2, 10);
+    const fechaCuota1 = pagaHoy === "nada" ? vence2 : pagaHoy === "cuotas" && esFecha(v1) ? v1 : fecha;
+    const fechaCuota2 = pagaHoy === "cuotas" && esFecha(v2) ? v2 : vence2;
+    ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(vid, pago1, fechaCuota1));
+    if (pago2 > 0) ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 2, ?, ?)").bind(vid, pago2, fechaCuota2));
+    if (pagaHoy !== "nada" && pagaHoy !== "cuotas") ops.push(db.prepare(`INSERT INTO pagos (cuota_id, fecha, monto, forma) VALUES (${cuota(1)}, ?, ?, ?)`).bind(fecha, pago1, fp));
     try {
       await db.batch(ops);
     } catch (e) {

@@ -92,6 +92,12 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
   const [pagado, setPagado] = useState("");
   const [modoVence, setModoVence] = useState<ModoVence>("mes");
   const [otraFecha, setOtraFecha] = useState("");
+  // Si no paga nada hoy: todo junto en una fecha, o en 2 cuotas con su fecha cada una
+  const [enDos, setEnDos] = useState(false);
+  const [modo1, setModo1] = useState<ModoVence>("7");
+  const [otra1, setOtra1] = useState("");
+  const [modo2, setModo2] = useState<ModoVence>("mes");
+  const [otra2, setOtra2] = useState("");
   const [forma, setForma] = useState<Forma>("");
   const [notas, setNotas] = useState("");
   const [error, setError] = useState("");
@@ -119,6 +125,9 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
   const hoyPaga = pagaHoy === "todo" ? total : pagaHoy === "mitad" ? Math.ceil(total / 2) : pagaHoy === "parcial" ? Math.min(pagoParcial, total) : 0;
   const falta = total - hoyPaga;
   const vence = calcularVence(fecha, modoVence, otraFecha);
+  const venceC1 = calcularVence(fecha, modo1, otra1);
+  const venceC2 = venceC1 ? calcularVence(venceC1, modo2, otra2) : "";
+  const dosCuotas = pagaHoy === "nada" && enDos;
   const parcialMal = pagaHoy === "parcial" && (pagoParcial <= 0 || pagoParcial >= total);
 
   async function guardar(e: FormEvent) {
@@ -128,14 +137,16 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
     const sinPrecio = filas.find((f) => f.prenda.trim() && !(valor(f.precio) > 0));
     if (sinPrecio) return setError(`Falta el precio de "${sinPrecio.prenda.trim()}".`);
     if (!(total > 0)) return setError("Poné el precio de lo que se llevó.");
-    if (falta > 0 && !vence) return setError("Elegí para cuándo te paga lo que falta.");
+    if (dosCuotas && (!venceC1 || !venceC2)) return setError("Elegí la fecha de cada cuota.");
+    if (dosCuotas && venceC2 < venceC1) return setError("La 2ª cuota tiene que ser después de la 1ª.");
+    if (!dosCuotas && falta > 0 && !vence) return setError("Elegí para cuándo te paga lo que falta.");
     if (pagaHoy === "parcial" && !(pagoParcial > 0)) return setError("Poné cuánto te pagó.");
     if (pagaHoy === "parcial" && pagoParcial >= total) return setError("Si te pagó todo, elegí \"Todo\".");
     setGuardando(true);
     try {
       await api("ventas", {
         datos: {
-          clienta_id: clientaId, fecha, notas, paga_hoy: pagaHoy, forma, total, pagado: pagoParcial, vence,
+          clienta_id: clientaId, fecha, notas, paga_hoy: dosCuotas ? "cuotas" : pagaHoy, forma, total, pagado: pagoParcial, vence, vence1: venceC1, vence2: venceC2,
           items: filas.filter((f) => f.prenda.trim() || valor(f.precio) > 0).map((f) => ({ prenda: f.prenda.trim() || "Prenda", cantidad: f.cantidad, precio: Math.round(valor(f.precio)) })),
         },
       });
@@ -253,7 +264,12 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
                   <span className="cifra font-semibold">{plata(hoyPaga)}</span>
                 </li>
               )}
-              {pagaHoy === "nada" ? (
+              {dosCuotas ? (
+                <>
+                  <li className="flex justify-between gap-3 font-medium text-alerta"><span>1ª cuota · {venceC1 ? fechaLarga(venceC1) : "—"}</span><span className="cifra shrink-0 font-semibold">{plata(Math.ceil(total / 2))}</span></li>
+                  <li className="flex justify-between gap-3 font-medium text-alerta"><span>2ª cuota · {venceC2 ? fechaLarga(venceC2) : "—"}</span><span className="cifra shrink-0 font-semibold">{plata(total - Math.ceil(total / 2))}</span></li>
+                </>
+              ) : pagaHoy === "nada" ? (
                 <li className="flex justify-between gap-3 font-medium text-alerta">
                   <span>Le falta</span>
                   <span className="cifra shrink-0 font-semibold">{plata(total)}</span>
@@ -269,7 +285,28 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
             </ul>
           )}
 
-          {total > 0 && falta > 0 && !parcialMal && (
+          {pagaHoy === "nada" && total > 0 && (
+            <div className="mt-4">
+              <p className="mb-2 text-[13px] font-medium text-[#2f4a45]">¿Cómo te paga?</p>
+              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-menta-2/60 p-1" role="group" aria-label="Cómo te paga">
+                {([[false, "Todo junto"], [true, "En 2 cuotas"]] as const).map(([v, t]) => (
+                  <button key={t} type="button" onClick={() => setEnDos(v)} aria-pressed={enDos === v}
+                    className={cn("h-11 rounded-[13px] text-[13.5px] font-semibold transition-colors", enDos === v ? "bg-white text-tinta shadow-sm" : "text-gris")}>{t}</button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {dosCuotas && total > 0 && (
+            <div className="despliega mt-4 flex flex-col gap-4">
+              <SelectorVence desde={fecha} modo={modo1} otra={otra1} titulo={`1ª cuota (${plata(Math.ceil(total / 2))}): ¿cuándo?`} cambiar={(m, o) => { setModo1(m); setOtra1(o); }} />
+              {venceC1 && (
+                <SelectorVence desde={venceC1} modo={modo2} otra={otra2} titulo={`2ª cuota (${plata(total - Math.ceil(total / 2))}): ¿cuándo? (contando desde la 1ª)`} cambiar={(m, o) => { setModo2(m); setOtra2(o); }} />
+              )}
+            </div>
+          )}
+
+          {total > 0 && falta > 0 && !parcialMal && !dosCuotas && (
             <div className="mt-4">
               <SelectorVence desde={fecha} modo={modoVence} otra={otraFecha} titulo={pagaHoy === "nada" ? "¿Para cuándo te paga?" : "¿Para cuándo te paga lo que falta?"} cambiar={(m, o) => { setModoVence(m); setOtraFecha(o); }} />
             </div>
