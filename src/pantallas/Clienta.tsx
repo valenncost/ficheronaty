@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Check, ChevronRight, Clock, HandCoins, MapPin, Pencil, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Clienta, Cuota, Venta } from "@/lib/tipos";
-import { cuandoVence, diasEntre, fechaCorta, fechaLarga, hoyIso, linkMaps, linkWhatsApp, mensajeDetalle, mensajeRecordatorio, plata, saldo, textoCuota } from "@/lib/util";
+import { destinoLink, cuandoVence, diasEntre, fechaCorta, fechaLarga, hoyIso, linkMaps, linkWhatsApp, mensajeDetalle, mensajeRecordatorio, plata, saldo, textoCuota } from "@/lib/util";
 import { cn, ir } from "@/lib/navegacion";
 import {
   Boton, BotonFlotante, Campo, Cargando, CargandoFicha, IconoWhatsApp, Inicial, MensajeError, Pantalla, Volver, avisar, claseInput, orden,
@@ -51,7 +51,7 @@ export function FichaClienta({ id }: { id: number }) {
     if (!c) return;
     const texto = mensajeDetalle(c.nombre, v);
     const wa = c.telefono ? linkWhatsApp(c.telefono, texto) : null;
-    if (wa) { window.open(wa, "_blank", "noopener"); return; }
+    if (wa) { if (destinoLink(wa)) window.open(wa, "_blank", "noopener"); else window.location.href = wa; return; }
     try { await navigator.clipboard.writeText(texto); avisar("Detalle copiado: pegalo en WhatsApp"); }
     catch { avisar("Cargale el teléfono para mandarlo"); }
   }
@@ -87,7 +87,7 @@ export function FichaClienta({ id }: { id: number }) {
           {(wa || c.direccion) && (
             <div style={orden(3)} className="entra mx-5 mb-3 flex gap-2">
               {wa && (
-                <a href={wa} target="_blank" rel="noopener" className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-wa text-[15px] font-semibold text-white transition-transform active:scale-[0.98]">
+                <a href={wa} target={destinoLink(wa)} rel="noopener" className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-wa text-[15px] font-semibold text-white transition-transform active:scale-[0.98]">
                   <IconoWhatsApp /> WhatsApp
                 </a>
               )}
@@ -99,7 +99,7 @@ export function FichaClienta({ id }: { id: number }) {
             </div>
           )}
           {debe > 0 && c.telefono && linkWhatsApp(c.telefono) && (
-            <a href={linkWhatsApp(c.telefono, mensajeRecordatorio(c.nombre, debe))!} target="_blank" rel="noopener" style={orden(3)}
+            <a href={linkWhatsApp(c.telefono, mensajeRecordatorio(c.nombre, debe))!} target={destinoLink(linkWhatsApp(c.telefono))} rel="noopener" style={orden(3)}
               className="entra mx-5 mb-3 flex h-11 items-center justify-center gap-2 rounded-2xl border border-alerta/30 bg-alerta-f text-[14.5px] font-semibold text-alerta transition-transform active:scale-[0.98]">
               <IconoWhatsApp /> Pasarle el saldo · {plata(debe)}
             </a>

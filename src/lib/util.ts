@@ -56,9 +56,17 @@ export function numeroWhatsApp(tel: string) {
   if (d.length !== 10) return null;
   return `549${d}`;
 }
+// Abre siempre el WhatsApp normal (no el Business): en Android se le indica la app exacta
 export const linkWhatsApp = (tel: string, mensaje?: string) => {
   const n = numeroWhatsApp(tel);
-  return n ? `https://wa.me/${n}${mensaje ? `?text=${encodeURIComponent(mensaje)}` : ""}` : null;
+  if (!n) return null;
+  const texto = mensaje ? encodeURIComponent(mensaje) : "";
+  const web = `https://wa.me/${n}${mensaje ? `?text=${texto}` : ""}`;
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  if (/android/i.test(ua))
+    return `intent://send/?phone=${n}${mensaje ? `&text=${texto}` : ""}#Intent;scheme=whatsapp;package=com.whatsapp;S.browser_fallback_url=${encodeURIComponent(web)};end`;
+  if (/iphone|ipad/i.test(ua)) return `whatsapp://send?phone=${n}${mensaje ? `&text=${texto}` : ""}`;
+  return web;
 };
 
 // Plata: 25000 → "$ 25.000"
@@ -132,3 +140,6 @@ export function mensajeDetalle(nombre: string, v: { total: number; items: { pren
   else total = `Total ${p(v.total)}`;
   return [`${primer} te paso detalle`, ...lineas, total].join("\n");
 }
+
+// Los links de la app (intent:// o whatsapp://) se abren en la misma pestaña; los web, en otra
+export const destinoLink = (url: string | null) => (url && url.startsWith("http") ? "_blank" : undefined);

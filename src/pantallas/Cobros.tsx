@@ -3,7 +3,7 @@ import { Check, ChevronRight, HandCoins, PartyPopper, Trash2 } from "lucide-reac
 import { api } from "@/lib/api";
 import type { Cobro, Forma, Pago } from "@/lib/tipos";
 import {
-  conPuntos, cuandoVence, diasEntre, fechaCorta, fechaLarga, hoyIso, leerPlata, linkWhatsApp, mensajeRecordatorio,
+  conPuntos, cuandoVence, destinoLink, diasEntre, fechaCorta, fechaLarga, hoyIso, leerPlata, linkWhatsApp, mensajeRecordatorio,
   plata, saldo, textoCuota, textoForma,
 } from "@/lib/util";
 import { cn, ir } from "@/lib/navegacion";
@@ -116,7 +116,7 @@ export function HojaCobro({ cobro, alCerrar, alCambiar }: { cobro: CobroHoja | n
           </div>
 
           {wa && (
-            <a href={wa} target="_blank" rel="noopener" className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-wa text-[15px] font-semibold text-white transition-transform active:scale-[0.98]">
+            <a href={wa} target={destinoLink(wa)} rel="noopener" className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-wa text-[15px] font-semibold text-white transition-transform active:scale-[0.98]">
               <IconoWhatsApp /> Pasarle el saldo · {plata(debeTotal)}
             </a>
           )}
