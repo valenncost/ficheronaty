@@ -122,23 +122,17 @@ export function mensajeRecordatorio(nombre: string, totalDebe: number) {
 }
 export const linkMaps = (dir: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dir)}`;
 
-// Detalle de la venta para mandar por WhatsApp, como lo escribe Naty:
+// Detalle de la venta para mandar por WhatsApp, como lo escribe Naty (siempre en 2 cuotas):
 // "1 reme negra 2 de $12.000 … Total 2 cuotas de $73.000"
-export function mensajeDetalle(nombre: string, v: { total: number; items: { prenda: string; cantidad: number; precio: number }[]; cuotas: { monto: number; vence: string; pagado: number }[] }) {
+export function mensajeDetalle(nombre: string, v: { total: number; items: { prenda: string; cantidad: number; precio: number }[] }) {
   const primer = nombre.trim().split(/\s+/)[0] || "";
-  const [c1, c2] = v.cuotas;
-  const enDos = !!c1 && !!c2 && Math.abs(c1.monto - c2.monto) <= 1;
-  const lineas = v.items.map((i) => {
-    const sub = i.precio * i.cantidad;
-    if (!sub) return `${i.cantidad} ${i.prenda}`;
-    return enDos ? `${i.cantidad} ${i.prenda} 2 de ${plata(sub / 2).replace("$ ", "$")}` : `${i.cantidad} ${i.prenda} ${plata(sub).replace("$ ", "$")}`;
-  });
-  let total: string;
   const p = (n: number) => plata(n).replace("$ ", "$");
-  if (enDos) total = `Total 2 cuotas de ${p(c1.monto)}`;
-  else if (c1 && c2) total = `Total ${p(v.total)}: ${p(c1.monto)} ahora y ${p(c2.monto)} el ${fechaLarga(c2.vence)}`;
-  else total = `Total ${p(v.total)}`;
-  return [`${primer} te paso detalle`, ...lineas, total].join("\n");
+  const lineas = v.items.map((i) => {
+    if (!i.precio) return `${i.cantidad} ${i.prenda}`;
+    // Varias iguales: "3 remeras básicas 2 de $12.000c/u"
+    return `${i.cantidad} ${i.prenda} 2 de ${p(Math.ceil(i.precio / 2))}${i.cantidad > 1 ? "c/u" : ""}`;
+  });
+  return [`${primer} te paso detalle`, ...lineas, `Total 2 cuotas de ${p(Math.ceil(v.total / 2))}`].join("\n");
 }
 
 // Los links de la app (intent:// o whatsapp://) se abren en la misma pestaña; los web, en otra

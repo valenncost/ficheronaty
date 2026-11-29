@@ -93,7 +93,7 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
   const [modoVence, setModoVence] = useState<ModoVence>("mes");
   const [otraFecha, setOtraFecha] = useState("");
   // Si no paga nada hoy: todo junto en una fecha, o en 2 cuotas con su fecha cada una
-  const [enDos, setEnDos] = useState(false);
+  const [enDos, setEnDos] = useState(true);
   const [modo1, setModo1] = useState<ModoVence>("7");
   const [otra1, setOtra1] = useState("");
   const [modo2, setModo2] = useState<ModoVence>("mes");
@@ -289,7 +289,7 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
             <div className="mt-4">
               <p className="mb-2 text-[13px] font-medium text-[#2f4a45]">¿Cómo te paga?</p>
               <div className="grid grid-cols-2 gap-1 rounded-2xl bg-menta-2/60 p-1" role="group" aria-label="Cómo te paga">
-                {([[false, "Todo junto"], [true, "En 2 cuotas"]] as const).map(([v, t]) => (
+                {([[true, "En 2 cuotas"], [false, "Todo junto"]] as const).map(([v, t]) => (
                   <button key={t} type="button" onClick={() => setEnDos(v)} aria-pressed={enDos === v}
                     className={cn("h-11 rounded-[13px] text-[13.5px] font-semibold transition-colors", enDos === v ? "bg-white text-tinta shadow-sm" : "text-gris")}>{t}</button>
                 ))}
