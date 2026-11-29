@@ -391,7 +391,8 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
       // Por nombre: si ya existe (sin importar mayúsculas) la usa; si no, la crea
       if (!nombre) return error("Poné el nombre de la clienta.");
       const ya = await db.prepare("SELECT id FROM clientas WHERE lower(trim(nombre)) = lower(?)").bind(nombre).first<{ id: number }>();
-      clientaId = ya ? ya.id : (await db.prepare("INSERT INTO clientas (nombre) VALUES (?) RETURNING id").bind(nombre).first<{ id: number }>())!.id;
+      clientaId = ya ? ya.id : (await db.prepare("INSERT INTO clientas (nombre, telefono, direccion, notas) VALUES (?, ?, ?, ?) RETURNING id")
+        .bind(nombre, texto(b.telefono, 40), texto(b.direccion, 200), texto(b.notas, 2000)).first<{ id: number }>())!.id;
     } else {
       const existe = await db.prepare("SELECT id FROM clientas WHERE id = ?").bind(clientaId).first();
       if (!existe) return error("No existe esa clienta.", 404);

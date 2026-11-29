@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Check } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Clienta, ClientaResumen } from "@/lib/tipos";
-import { conPuntos, fechaCorta, hoyIso, leerPlata, ordenar, plata, sinTildes, sumarDias, sumarMes } from "@/lib/util";
+import { conPuntos, fechaCorta, hoyIso, leerPlata, linkWhatsApp, ordenar, plata, sinTildes, sumarDias, sumarMes } from "@/lib/util";
 import { cn, ir } from "@/lib/navegacion";
 import { Boton, Campo, Inicial, MensajeError, Pantalla, Volver, avisar, claseInput, orden } from "@/ui";
 
@@ -15,6 +15,9 @@ export function NuevaDeuda({ clientaId: fija, volver }: { clientaId?: number; vo
   const [elegida, setElegida] = useState<number | null>(fija ?? null);
   const [mostrarLista, setMostrarLista] = useState(false);
   const [monto, setMonto] = useState("");
+  const [telefono, setTelefono] = useState("");
+  const [direccion, setDireccion] = useState("");
+  const [notas, setNotas] = useState("");
   const [vence, setVence] = useState(() => sumarDias(hoyIso(), 7));
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -43,12 +46,12 @@ export function NuevaDeuda({ clientaId: fija, volver }: { clientaId?: number; vo
     if (!vence) return setError("Elegí la fecha.");
     setGuardando(true);
     try {
-      await api("deudas", { datos: { clienta_id: elegida ?? undefined, nombre: nombre.trim(), monto: Math.round(n), vence, hoy } });
+      await api("deudas", { datos: { clienta_id: elegida ?? undefined, nombre: nombre.trim(), monto: Math.round(n), vence, hoy, ...(esNueva ? { telefono, direccion, notas } : {}) } });
       if (fija) { avisar("Deuda anotada"); ir(`/clienta/${fija}`, true); return; }
       if (!otra) { avisar("Deuda anotada"); ir(volver, true); return; }
       setAnotadas((a) => [{ nombre: nombre.trim(), monto: Math.round(n), vence }, ...a]);
       avisar(`Anotada: ${nombre.trim()}`);
-      setNombre(""); setElegida(null); setMonto("");
+      setNombre(""); setElegida(null); setMonto(""); setTelefono(""); setDireccion(""); setNotas("");
       cargarClientas();
       refNombre.current?.focus();
     } catch (err) {
@@ -72,7 +75,7 @@ export function NuevaDeuda({ clientaId: fija, volver }: { clientaId?: number; vo
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); guardar(!fija); }} className="flex flex-col gap-4 px-5">
         <section className="entra flex flex-col gap-4 rounded-[20px] bg-menta p-4" style={orden(2)}>
           <div className="relative">
-            <Campo etiqueta="Clienta" ayuda={esNueva ? "Es nueva: se crea sola al guardar." : undefined}>
+            <Campo etiqueta="Clienta">
               <input
                 ref={refNombre} className={claseInput} value={nombre} disabled={!!fija}
                 onChange={(e) => { setNombre(e.target.value); setElegida(null); setMostrarLista(true); }}
@@ -95,6 +98,21 @@ export function NuevaDeuda({ clientaId: fija, volver }: { clientaId?: number; vo
               </ul>
             )}
           </div>
+
+          {esNueva && (
+            <div className="despliega flex flex-col gap-3 rounded-2xl bg-white/70 p-3">
+              <p className="text-[13px] font-semibold text-agua">Clienta nueva: cargá sus datos</p>
+              <Campo etiqueta="Teléfono" ayuda={telefono && !linkWhatsApp(telefono) ? "Poné el número con característica, ej. 291 445 1203." : undefined}>
+                <input className={claseInput} value={telefono} onChange={(e) => setTelefono(e.target.value)} inputMode="tel" autoComplete="off" placeholder="291 445 1203" />
+              </Campo>
+              <Campo etiqueta="Dirección">
+                <input className={claseInput} value={direccion} onChange={(e) => setDireccion(e.target.value)} autoComplete="off" placeholder="Calle 123, barrio" />
+              </Campo>
+              <Campo etiqueta="Notas">
+                <input className={claseInput} value={notas} onChange={(e) => setNotas(e.target.value)} autoComplete="off" placeholder="Lo que quieras acordarte de ella" />
+              </Campo>
+            </div>
+          )}
 
           <Campo etiqueta="Cuánto te debe en total">
             <input className={`${claseInput} cifra h-14 text-[22px] font-bold`} value={monto} onChange={(e) => setMonto(conPuntos(e.target.value))} inputMode="numeric" placeholder="$ 0" />
