@@ -247,7 +247,7 @@ export function Cobros() {
         <div className="entra mx-5 mt-4 rounded-3xl border border-linea bg-white px-6 py-10 text-center">
           <PartyPopper className="mx-auto size-8 text-agua" aria-hidden />
           <p className="mt-3 text-[20px] font-bold tracking-tight">Está todo cobrado</p>
-          <p className="mt-2 text-[15px] text-gris">Cuando anotes una venta, la segunda mitad aparece acá para cobrarla al mes.</p>
+          <p className="mt-2 text-[15px] text-gris">Cuando anotes una venta, lo que falta pagar aparece acá para cobrarlo al mes.</p>
           <Boton variante="menta" className="mx-auto mt-5" onClick={() => ir("/")}>Ir a clientas</Boton>
         </div>
       )}
