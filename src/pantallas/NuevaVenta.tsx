@@ -247,15 +247,17 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
 
           {total > 0 && !parcialMal && (
             <ul className="mt-3 flex flex-col gap-1.5 rounded-2xl bg-white/70 px-3.5 py-3 text-[14px]">
-              <li className="flex justify-between gap-3">
-                <span>{pagaHoy === "nada" ? "No te paga hoy" : "Te paga hoy"}</span>
-                <span className="cifra font-semibold">{plata(hoyPaga)}</span>
-              </li>
+              {pagaHoy !== "nada" && (
+                <li className="flex justify-between gap-3">
+                  <span>Te paga hoy</span>
+                  <span className="cifra font-semibold">{plata(hoyPaga)}</span>
+                </li>
+              )}
               {pagaHoy === "nada" ? (
-                <>
-                  <li className="flex justify-between gap-3"><span>1er pago · para hoy</span><span className="cifra font-semibold">{plata(Math.ceil(total / 2))}</span></li>
-                  <li className="flex justify-between gap-3"><span>2º pago · vence el {vence ? fechaLarga(vence) : "—"}</span><span className="cifra font-semibold">{plata(total - Math.ceil(total / 2))}</span></li>
-                </>
+                <li className="flex justify-between gap-3 font-medium text-alerta">
+                  <span>Le falta</span>
+                  <span className="cifra shrink-0 font-semibold">{plata(total)}</span>
+                </li>
               ) : falta > 0 ? (
                 <li className="flex justify-between gap-3 font-medium text-alerta">
                   <span>Falta · vence el {vence ? fechaLarga(vence) : "—"}</span>
@@ -269,7 +271,7 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
 
           {total > 0 && falta > 0 && !parcialMal && (
             <div className="mt-4">
-              <SelectorVence desde={fecha} modo={modoVence} otra={otraFecha} titulo="¿Para cuándo te paga lo que falta?" cambiar={(m, o) => { setModoVence(m); setOtraFecha(o); }} />
+              <SelectorVence desde={fecha} modo={modoVence} otra={otraFecha} titulo={pagaHoy === "nada" ? "¿Para cuándo te paga?" : "¿Para cuándo te paga lo que falta?"} cambiar={(m, o) => { setModoVence(m); setOtraFecha(o); }} />
             </div>
           )}
 

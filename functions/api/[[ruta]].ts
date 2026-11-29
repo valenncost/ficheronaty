@@ -349,13 +349,15 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     const pagaHoy = ["mitad", "todo", "nada", "parcial"].includes(b.paga_hoy as string) ? (b.paga_hoy as string) : "mitad";
     const fp = forma(b.forma);
     let pago1 = Math.ceil(total / 2);
-    if (pagaHoy === "todo") pago1 = total;
+    if (pagaHoy === "todo" || pagaHoy === "nada") pago1 = total;
     if (pagaHoy === "parcial") {
       pago1 = Math.round(numero(b.pagado));
       if (!(pago1 > 0)) return error("Poné cuánto te pagó.");
       if (pago1 >= total) return error("Si te pagó todo, elegí \"Todo\".");
     }
     const pago2 = total - pago1;
+    const venceElegido = texto(b.vence, 10);
+    const vence2 = esFecha(venceElegido) && venceElegido >= fecha ? venceElegido : sumarMes(fecha);
 
     const venta = await db.prepare("INSERT INTO ventas (clienta_id, fecha, total, costo, notas) VALUES (?, ?, ?, ?, ?) RETURNING id")
       .bind(clientaId, fecha, total, 0, texto(b.notas, 2000)).first<{ id: number }>();
@@ -364,9 +366,8 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     const ops: D1PreparedStatement[] = items.map((i) =>
       db.prepare("INSERT INTO venta_items (venta_id, prenda, talle, cantidad, costo, precio) VALUES (?, ?, ?, ?, 0, ?)")
         .bind(vid, i.prenda, i.talle, i.cantidad, i.precio));
-    ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(vid, pago1, fecha));
-    const venceElegido = texto(b.vence, 10);
-    const vence2 = esFecha(venceElegido) && venceElegido >= fecha ? venceElegido : sumarMes(fecha);
+    // Si no paga nada: una sola deuda por el total, para la fecha que eligió
+    ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(vid, pago1, pagaHoy === "nada" ? vence2 : fecha));
     if (pago2 > 0) ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 2, ?, ?)").bind(vid, pago2, vence2));
     if (pagaHoy !== "nada") ops.push(db.prepare(`INSERT INTO pagos (cuota_id, fecha, monto, forma) VALUES (${cuota(1)}, ?, ?, ?)`).bind(fecha, pago1, fp));
     try {

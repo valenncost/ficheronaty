@@ -168,7 +168,7 @@ export function FichaClienta({ id }: { id: number }) {
                         </ul>
                       )}
                       <div className="mt-1.5">
-                        {v.cuotas.map((q) => <EstadoCuota key={q.id} q={q} etiqueta={v.tipo === "deuda" ? "Deuda" : undefined} alTocar={() => abrirCobro(q, v)} />)}
+                        {v.cuotas.map((q) => <EstadoCuota key={q.id} q={q} etiqueta={v.tipo === "deuda" ? "Deuda" : v.cuotas.length === 1 ? "Pago" : undefined} alTocar={() => abrirCobro(q, v)} />)}
                       </div>
                       {v.notas && v.tipo !== "deuda" && <p className="mt-1.5 whitespace-pre-line text-[14px] text-gris">{v.notas}</p>}
                       <div className="mt-2 flex items-center justify-between gap-2">
