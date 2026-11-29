@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Minus, Plus, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ChevronDown, Minus, Plus, Search, UserPlus, X } from "lucide-react";
 import { api } from "@/lib/api";
-import type { Clienta, Forma } from "@/lib/tipos";
-import { conPuntos, fechaLarga, hoyIso, leerPlata, plata, sumarMes } from "@/lib/util";
+import type { Clienta, ClientaResumen, Forma } from "@/lib/tipos";
+import { conPuntos, fechaLarga, hoyIso, leerPlata, ordenar, plata, sinTildes, sumarMes } from "@/lib/util";
 import { cn, ir } from "@/lib/navegacion";
-import { Boton, Campo, Cargando, MensajeError, Pantalla, Volver, avisar, claseInput, orden } from "@/ui";
+import { Boton, Campo, Cargando, Hoja, Inicial, MensajeError, Pantalla, Volver, avisar, claseInput, orden } from "@/ui";
 import { SelectorForma } from "@/pantallas/Cobros";
 
 type Fila = { clave: number; prenda: string; talle: string; cantidad: number };
@@ -14,7 +14,77 @@ let siguiente = 1;
 const filaNueva = (): Fila => ({ clave: siguiente++, prenda: "", talle: "", cantidad: 1 });
 const valor = (s: string) => { const n = leerPlata(s); return isNaN(n) ? 0 : n; };
 
-export function NuevaVenta({ clientaId }: { clientaId: number }) {
+// Elegir clienta desde el inicio: buscar por nombre o crearla ahí mismo
+function ElegirClienta({ abierta, alCerrar, alElegir }: { abierta: boolean; alCerrar: () => void; alElegir: (c: { id: number; nombre: string }) => void }) {
+  const [clientas, setClientas] = useState<ClientaResumen[] | null>(null);
+  const [buscar, setBuscar] = useState("");
+  const [telefono, setTelefono] = useState("");
+  const [creando, setCreando] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!abierta || clientas) return;
+    api<ClientaResumen[]>("clientas").then((c) => setClientas(ordenar(c))).catch((e) => setError(e.message));
+  }, [abierta]);
+
+  const q = sinTildes(buscar.trim().toLowerCase());
+  const lista = useMemo(() => (clientas || []).filter((c) => !q || sinTildes(c.nombre.toLowerCase()).includes(q)), [clientas, q]);
+  const exacta = (clientas || []).some((c) => sinTildes(c.nombre.toLowerCase()) === q);
+
+  async function crear() {
+    setError(""); setCreando(true);
+    try {
+      const nombre = buscar.trim().replace(/\s+/g, " ");
+      const r = await api<{ id: number }>("clientas", { datos: { nombre, telefono } });
+      avisar("Clienta cargada");
+      alElegir({ id: r.id, nombre });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setCreando(false);
+  }
+
+  return (
+    <Hoja abierta={abierta} alCerrar={alCerrar} titulo="¿A quién le vendiste?">
+      <label className="flex h-12 items-center gap-2.5 rounded-2xl border border-linea bg-white px-4 focus-within:border-agua">
+        <Search className="size-[18px] text-gris" aria-hidden />
+        <span className="sr-only">Buscar clienta</span>
+        <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar o escribir el nombre…" autoFocus autoCapitalize="words"
+          className="h-full w-full bg-transparent text-[16px] outline-none focus-visible:outline-none placeholder:text-gris/70" />
+      </label>
+
+      {q && !exacta && (
+        <div className="despliega mt-3 rounded-[18px] border border-dashed border-menta-2 bg-white p-3">
+          <p className="text-[14px] font-semibold">Nueva clienta: {buscar.trim()}</p>
+          <div className="mt-2 flex gap-2">
+            <input className={`${claseInput} h-11`} value={telefono} onChange={(e) => setTelefono(e.target.value)} inputMode="tel" placeholder="Teléfono (opcional)" />
+            <Boton variante="menta" className="h-11 shrink-0" onClick={crear} cargando={creando}><UserPlus className="size-4" aria-hidden /> Crear</Boton>
+          </div>
+        </div>
+      )}
+
+      {error && <p className="mt-3 text-[14px] text-peligro">{error}</p>}
+      {!clientas && !error && <Cargando filas={3} />}
+
+      <ul className="mt-2">
+        {lista.slice(0, 60).map((c) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => alElegir(c)} className="flex w-full items-center gap-3 border-b border-linea py-2.5 text-left active:bg-menta/50">
+              <Inicial nombre={c.nombre} />
+              <span className="min-w-0 flex-1 truncate text-[16px]">{c.nombre}</span>
+              {c.debe > 0.5 && <span className="cifra shrink-0 text-[12.5px] font-semibold text-alerta">Debe {plata(c.debe)}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {clientas && clientas.length > 0 && lista.length === 0 && !q && <p className="py-6 text-center text-[14px] text-gris">Todavía no hay clientas.</p>}
+    </Hoja>
+  );
+}
+
+export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
+  const [clientaId, setClientaId] = useState<number | null>(inicial ?? null);
+  const [eligiendo, setEligiendo] = useState(!inicial);
   const [nombre, setNombre] = useState<string | null>(null);
   const [fecha, setFecha] = useState(hoyIso());
   const [filas, setFilas] = useState<Fila[]>([filaNueva()]);
@@ -26,10 +96,12 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   const enfocar = useRef<number | null>(null);
+  const elegir = (c: { id: number; nombre: string }) => { setClientaId(c.id); setNombre(c.nombre); setEligiendo(false); setError(""); };
 
   useEffect(() => {
-    api<Clienta>(`clientas/${clientaId}`).then((c) => setNombre(c.nombre)).catch((e) => setError(e.message));
-  }, [clientaId]);
+    if (!inicial) return;
+    api<Clienta>(`clientas/${inicial}`).then((c) => setNombre(c.nombre)).catch((e) => setError(e.message));
+  }, [inicial]);
 
   useEffect(() => {
     if (enfocar.current == null) return;
@@ -50,6 +122,7 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
   async function guardar(e: FormEvent) {
     e.preventDefault();
     setError("");
+    if (!clientaId) { setEligiendo(true); return setError("Elegí a quién le vendiste."); }
     if (!(total > 0)) return setError("Poné cuánto sale.");
     if (pagaHoy === "parcial" && !(pagoParcial > 0)) return setError("Poné cuánto te pagó.");
     if (pagaHoy === "parcial" && pagoParcial >= total) return setError("Si te pagó todo, elegí \"Todo\".");
@@ -62,14 +135,14 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
         },
       });
       avisar("Venta anotada");
-      ir(`/clienta/${clientaId}`, true);
+      ir(inicial ? `/clienta/${clientaId}` : "/", true);
     } catch (err) {
       setError((err as Error).message);
       setGuardando(false);
     }
   }
 
-  if (!nombre && !error) return <Pantalla angosta><Cargando /></Pantalla>;
+  if (inicial && !nombre && !error) return <Pantalla angosta><Cargando /></Pantalla>;
 
   const opcion = (v: PagaHoy, t: string) => (
     <button
@@ -81,11 +154,20 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
   return (
     <Pantalla angosta>
       <div className="px-4 pt-[max(env(safe-area-inset-top),8px)]">
-        <Volver a={`/clienta/${clientaId}`} texto={nombre || "Volver"} />
+        <Volver a={inicial ? `/clienta/${inicial}` : "/"} texto={inicial ? nombre || "Volver" : "Clientas"} />
       </div>
       <h1 className="entra px-5 pb-4 pt-1 text-[28px] leading-tight">Nueva venta</h1>
 
       <form onSubmit={guardar} className="flex flex-col gap-4 px-5">
+        {!inicial && (
+          <div className="entra" style={orden(1)}>
+            <span className="mb-1.5 block text-[13px] font-medium text-gris">Clienta</span>
+            <button type="button" onClick={() => setEligiendo(true)} className={cn(claseInput, "flex items-center gap-3 text-left", !clientaId && "text-gris/70")}>
+              {clientaId && nombre ? <><Inicial nombre={nombre} /><span className="flex-1 truncate font-medium text-tinta">{nombre}</span></> : <span className="flex-1">Elegí la clienta…</span>}
+              <ChevronDown className="size-5 text-gris" aria-hidden />
+            </button>
+          </div>
+        )}
         <div className="entra" style={orden(1)}>
           <Campo etiqueta="Fecha de entrega">
             <input type="date" className={claseInput} value={fecha} onChange={(e) => setFecha(e.target.value || hoyIso())} required />
@@ -198,6 +280,7 @@ export function NuevaVenta({ clientaId }: { clientaId: number }) {
         <MensajeError texto={error} />
         <Boton tipo="submit" cargando={guardando} disabled={total <= 0 || parcialMal}>Guardar venta{total > 0 && ` · ${plata(total)}`}</Boton>
       </form>
+      {!inicial && <ElegirClienta abierta={eligiendo} alCerrar={() => setEligiendo(false)} alElegir={elegir} />}
     </Pantalla>
   );
 }

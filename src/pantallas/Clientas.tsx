@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import type { ClientaResumen } from "@/lib/tipos";
 import { fechaCorta, letraDe, ordenar, plata, sinTildes } from "@/lib/util";
 import { cn, ir } from "@/lib/navegacion";
-import { BotonFlotante, Cargando, Encabezado, Inicial, Pantalla, Tabs, orden } from "@/ui";
+import { ANCHO, Cargando, Encabezado, Inicial, Pantalla, Tabs, orden } from "@/ui";
 
 const LETRAS = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ".split("");
 
@@ -84,7 +84,7 @@ export function Clientas({ alSalir }: { alSalir: () => void }) {
           <span className="sr-only">Buscar clienta</span>
           <input
             value={buscar} onChange={(e) => setBuscar(e.target.value)} type="search" placeholder="Buscar por nombre o teléfono…"
-            className="h-full w-full bg-transparent text-[16px] outline-none placeholder:text-gris/70"
+            className="h-full w-full bg-transparent text-[16px] outline-none focus-visible:outline-none placeholder:text-gris/70"
           />
         </label>
       </div>
@@ -150,7 +150,16 @@ export function Clientas({ alSalir }: { alSalir: () => void }) {
         </section>
       ))}
 
-      <BotonFlotante onClick={() => ir("/clienta/nueva")}><span className="text-[20px] leading-none">+</span> Nueva clienta</BotonFlotante>
+      <div className="pointer-events-none fixed inset-x-0 bottom-[92px] z-20">
+        <div className={cn("mx-auto flex justify-end gap-2 px-5 md:px-9", ANCHO)}>
+          <button onClick={() => ir("/clienta/nueva")} className="pointer-events-auto flex h-14 items-center gap-1.5 rounded-full border border-linea bg-white px-5 text-[15px] font-semibold shadow-[0_8px_20px_rgba(20,34,32,.12)] transition-transform active:scale-[0.97]">
+            <UserPlus className="size-[18px]" aria-hidden /> Clienta
+          </button>
+          <button onClick={() => ir("/venta")} className="pointer-events-auto flex h-14 items-center gap-2 rounded-full bg-agua px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_rgba(31,143,128,.35)] transition-transform active:scale-[0.97]">
+            <span className="text-[20px] leading-none">+</span> Nueva venta
+          </button>
+        </div>
+      </div>
       <Tabs />
     </Pantalla>
   );
