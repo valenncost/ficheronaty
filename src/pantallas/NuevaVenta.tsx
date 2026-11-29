@@ -352,7 +352,7 @@ export function NuevaVenta({ clientaId: inicial, ventaId, borradorId }: { client
             </ul>
           )}
 
-          {pagaHoy === "nada" && total > 0 && (
+          {pagaHoy === "nada" && (
             <div className="mt-4">
               <p className="mb-2 text-[13px] font-medium text-[#2f4a45]">¿Cómo te paga?</p>
               <div className="grid grid-cols-2 gap-1 rounded-2xl bg-menta-2/60 p-1" role="group" aria-label="Cómo te paga">
@@ -364,7 +364,7 @@ export function NuevaVenta({ clientaId: inicial, ventaId, borradorId }: { client
             </div>
           )}
 
-          {dosCuotas && total > 0 && (
+          {dosCuotas && (
             <div className="despliega mt-4 flex flex-col gap-4">
               <SelectorVence desde={fecha} modo={modo1} otra={otra1} titulo={`1ª cuota (${plata(Math.ceil(total / 2))}): ¿cuándo?`} cambiar={(m, o) => { setModo1(m); setOtra1(o); }} />
               {venceC1 && (
@@ -373,7 +373,7 @@ export function NuevaVenta({ clientaId: inicial, ventaId, borradorId }: { client
             </div>
           )}
 
-          {total > 0 && falta > 0 && !parcialMal && !dosCuotas && (
+          {!dosCuotas && (pagaHoy === "nada" || (total > 0 && falta > 0 && !parcialMal)) && (
             <div className="mt-4">
               <SelectorVence desde={fecha} modo={modoVence} otra={otraFecha} titulo={pagaHoy === "nada" ? "¿Para cuándo te paga?" : "¿Para cuándo te paga lo que falta?"} cambiar={(m, o) => { setModoVence(m); setOtraFecha(o); }} />
             </div>
