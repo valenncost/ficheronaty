@@ -1,0 +1,114 @@
+// ---------- fechas ----------
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+
+export const aFecha = (iso: string) => {
+  const [a, m, d] = iso.split("-").map(Number);
+  return new Date(a, m - 1, d);
+};
+export const aIso = (f: Date) =>
+  `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
+export const hoyIso = () => aIso(new Date());
+export const sumarDias = (iso: string, n: number) => { const f = aFecha(iso); f.setDate(f.getDate() + n); return aIso(f); };
+export const diasEntre = (a: string, b: string) => Math.round((aFecha(b).getTime() - aFecha(a).getTime()) / 864e5);
+
+export const fechaCorta = (iso: string) => { const f = aFecha(iso); return `${f.getDate()} ${MESES_CORTOS[f.getMonth()]}`; };
+export const fechaLarga = (iso: string) => {
+  const f = aFecha(iso);
+  const anio = f.getFullYear() !== new Date().getFullYear() ? ` de ${f.getFullYear()}` : "";
+  return `${f.getDate()} de ${MESES[f.getMonth()]}${anio}`;
+};
+export const fechaConDia = (iso: string) => { const f = aFecha(iso); return `${DIAS[f.getDay()][0].toUpperCase()}${DIAS[f.getDay()].slice(1)} ${fechaLarga(iso)}`; };
+export const diaCorto = (iso: string) => DIAS_CORTOS[aFecha(iso).getDay()];
+export const mesAnio = (iso: string) => { const f = aFecha(iso); return `${MESES[f.getMonth()][0].toUpperCase()}${MESES[f.getMonth()].slice(1)} ${f.getFullYear()}`; };
+
+// ---------- nombres ----------
+export const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+export const letraDe = (nombre: string) => {
+  const l = nombre.trim().charAt(0).toUpperCase();
+  if (l === "Ñ") return "Ñ";
+  const base = sinTildes(l);
+  return /[A-Z]/.test(base) ? base : "#";
+};
+export const iniciales = (nombre: string) =>
+  nombre.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() || "").join("");
+export const ordenar = <T extends { nombre: string }>(lista: T[]) =>
+  [...lista].sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }));
+
+// ---------- WhatsApp (números de Argentina) ----------
+export function numeroWhatsApp(tel: string) {
+  let d = tel.replace(/\D/g, "");
+  if (!d) return null;
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("54")) {
+    d = d.slice(2);
+    if (d.startsWith("9")) d = d.slice(1);
+  }
+  if (d.startsWith("0")) d = d.slice(1);
+  // Saca el 15 después de la característica (2, 3 o 4 cifras)
+  if (d.length === 12) {
+    for (const largo of [2, 3, 4]) {
+      if (d.slice(largo, largo + 2) === "15") { d = d.slice(0, largo) + d.slice(largo + 2); break; }
+    }
+  }
+  if (d.length !== 10) return null;
+  return `549${d}`;
+}
+export const linkWhatsApp = (tel: string, mensaje?: string) => {
+  const n = numeroWhatsApp(tel);
+  return n ? `https://wa.me/${n}${mensaje ? `?text=${encodeURIComponent(mensaje)}` : ""}` : null;
+};
+
+// Plata: 25000 → "$ 25.000"
+export const plata = (n: number) => `${Math.round(n) < 0 ? "-" : ""}$ ${Math.abs(Math.round(n)).toLocaleString("es-AR")}`;
+export const textoForma = (p: string) => (p === "efectivo" ? "Efectivo" : p === "transferencia" ? "Transferencia" : "");
+// Para montos chicos en gráficos: 1.250.000 → "1,3 M", 85.000 → "85 mil"
+export function plataCorta(n: number) {
+  const a = Math.abs(n);
+  if (a >= 1e6) return `$ ${(n / 1e6).toLocaleString("es-AR", { maximumFractionDigits: 1 })} M`;
+  if (a >= 1e3) return `$ ${Math.round(n / 1e3).toLocaleString("es-AR")} mil`;
+  return plata(n);
+}
+// Lee lo que escribe: "25.000", "25000", "$ 25.000" → 25000
+export const leerPlata = (s: string) => {
+  const limpio = s.replace(/[^\d,]/g, "").replace(",", ".");
+  return limpio ? Number(limpio) : NaN;
+};
+export const conPuntos = (s: string) => {
+  const d = s.replace(/\D/g, "");
+  return d ? Number(d).toLocaleString("es-AR") : "";
+};
+
+// ---------- meses y cobros ----------
+// Mismo día del mes siguiente; si no existe (31/01), el último día de ese mes.
+export function sumarMes(iso: string) {
+  const [a, m, d] = iso.split("-").map(Number);
+  const ultimo = new Date(a, m + 1, 0).getDate();
+  return aIso(new Date(a, m, Math.min(d, ultimo)));
+}
+export const mesDe = (iso: string) => iso.slice(0, 7);
+export const mesActual = () => mesDe(hoyIso());
+export function moverMes(mes: string, n: number) {
+  const [a, m] = mes.split("-").map(Number);
+  return aIso(new Date(a, m - 1 + n, 1)).slice(0, 7);
+}
+export const nombreMes = (mes: string) => { const [a, m] = mes.split("-").map(Number); return `${MESES[m - 1][0].toUpperCase()}${MESES[m - 1].slice(1)} ${a}`; };
+export const mesCorto = (mes: string) => MESES_CORTOS[Number(mes.slice(5, 7)) - 1];
+export const saldo = (q: { monto: number; pagado: number }) => Math.max(0, Math.round(q.monto - q.pagado));
+export const textoCuota = (n: number) => (n === 1 ? "1ª mitad" : "2ª mitad");
+export function cuandoVence(iso: string) {
+  const d = diasEntre(hoyIso(), iso);
+  if (d === 0) return "Vence hoy";
+  if (d === 1) return "Vence mañana";
+  if (d === -1) return "Venció ayer";
+  if (d < 0) return `Venció hace ${-d} días`;
+  if (d < 7) return `Vence el ${diaCorto(iso)} ${aFecha(iso).getDate()}`;
+  return `Vence el ${fechaCorta(iso)}`;
+}
+export function mensajeRecordatorio(nombre: string, monto: number, fechaVenta: string) {
+  const primer = nombre.trim().split(/\s+/)[0] || "";
+  return `Hola ${primer}! ¿Cómo estás? Te escribo por los ${plata(monto)} que quedaron de la compra del ${fechaLarga(fechaVenta)}. Avisame cuando puedas así paso. ¡Gracias!`;
+}
+export const linkMaps = (dir: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dir)}`;

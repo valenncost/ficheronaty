@@ -1,0 +1,70 @@
+@import "tailwindcss";
+@import "@fontsource/inter-tight/400.css";
+@import "@fontsource/inter-tight/500.css";
+@import "@fontsource/inter-tight/600.css";
+@import "@fontsource/inter-tight/700.css";
+@import "@fontsource/instrument-serif/400.css";
+
+/* Colores de Fichero Naty: verde agua, tinta casi negra y un verde más hondo para acentos */
+@theme {
+  --color-fondo: #f5faf9;
+  --color-menta: #dff2ee;
+  --color-menta-2: #c2e6de;
+  --color-agua: #1f8f80;
+  --color-tinta: #142220;
+  --color-gris: #677774;
+  --color-linea: #dceae6;
+  --color-alerta: #b8692a;
+  --color-alerta-f: #fbefe3;
+  --color-peligro: #b23a3a;
+  --color-peligro-f: #fbeaea;
+  --color-wa: #1fae5b;
+  --font-sans: "Inter Tight", system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --ease-salida: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-cajon: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html { background: var(--color-fondo); }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--color-tinta);
+  background: var(--color-fondo);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  font-size: 16px;
+}
+@layer base {
+  h1, h2 { font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; }
+  input, textarea, select, button { font: inherit; color: inherit; }
+}
+:focus-visible { outline: 2px solid var(--color-agua); outline-offset: 2px; border-radius: 6px; }
+.cifra { font-variant-numeric: tabular-nums; }
+.sin-barra { scrollbar-width: none; }
+.sin-barra::-webkit-scrollbar { display: none; }
+
+@keyframes subir { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes bajar { from { transform: translateY(0); } to { transform: translateY(100%); } }
+@keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+@keyframes desaparecer { from { opacity: 1; } to { opacity: 0; } }
+@keyframes entrar { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes crecer { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+@keyframes llenar { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes brillo { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes desplegar { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* Entradas: cada bloque sube y aparece, uno detrás de otro (--i = orden) */
+.entra { animation: entrar 460ms var(--ease-salida) both; animation-delay: calc(min(var(--i, 0), 12) * 45ms); }
+.crece { animation: crecer 420ms var(--ease-salida) both; }
+.llena { transform-origin: left; animation: llenar 700ms var(--ease-salida) both; animation-delay: calc(min(var(--i, 0), 12) * 45ms + 150ms); }
+.despliega { animation: desplegar 260ms var(--ease-salida) both; }
+.esqueleto {
+  background: linear-gradient(90deg, var(--color-menta) 30%, #f0faf7 50%, var(--color-menta) 70%);
+  background-size: 250% 100%;
+  animation: brillo 1.3s linear infinite;
+}
+@keyframes aviso { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

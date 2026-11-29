@@ -1,0 +1,255 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Check, ChevronRight, Clock, MapPin, Pencil, Ruler, Trash2 } from "lucide-react";
+import { api } from "@/lib/api";
+import type { Clienta, Cuota, Venta } from "@/lib/tipos";
+import { cuandoVence, diasEntre, fechaCorta, fechaLarga, hoyIso, linkMaps, linkWhatsApp, plata, saldo, textoCuota } from "@/lib/util";
+import { cn, ir } from "@/lib/navegacion";
+import {
+  Boton, BotonFlotante, Campo, Cargando, CargandoFicha, IconoWhatsApp, Inicial, MensajeError, Pantalla, Volver, avisar, claseInput, orden,
+} from "@/ui";
+import { HojaCobro, type CobroHoja } from "@/pantallas/Cobros";
+
+// Estado de una mitad: pagada, a medias o pendiente
+function EstadoCuota({ q, alTocar }: { q: Cuota; alTocar: () => void }) {
+  const falta = saldo(q);
+  const vencida = falta > 0 && diasEntre(hoyIso(), q.vence) < 0;
+  return (
+    <button onClick={alTocar} className="flex w-full items-center gap-2.5 rounded-xl px-1 py-2 text-left active:bg-menta/50">
+      <span className={cn("grid size-7 shrink-0 place-items-center rounded-full", falta <= 0 ? "bg-menta text-agua" : vencida ? "bg-peligro-f text-peligro" : "bg-alerta-f text-alerta")}>
+        {falta <= 0 ? <Check className="size-4" strokeWidth={2.6} aria-hidden /> : <Clock className="size-4" aria-hidden />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-medium">{textoCuota(q.numero)} · <span className="cifra">{plata(q.monto)}</span></span>
+        <span className={cn("block text-[12.5px]", vencida ? "font-medium text-peligro" : "text-gris")}>
+          {falta <= 0
+            ? `Pagada${q.pagos.length ? ` el ${fechaCorta(q.pagos[q.pagos.length - 1].fecha)}` : ""}`
+            : `${q.pagado > 0 ? `Falta ${plata(falta)} · ` : ""}${cuandoVence(q.vence)}`}
+        </span>
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-gris" aria-hidden />
+    </button>
+  );
+}
+
+export function FichaClienta({ id }: { id: number }) {
+  const [c, setC] = useState<Clienta | null>(null);
+  const [error, setError] = useState("");
+  const [abierta, setAbierta] = useState<number | null>(null);
+  const [cobro, setCobro] = useState<CobroHoja | null>(null);
+
+  const cargar = () => api<Clienta>(`clientas/${id}`).then(setC).catch((e) => setError(e.message));
+  useEffect(() => { cargar(); }, [id]);
+
+  async function borrarVenta(v: Venta) {
+    if (!confirm(`¿Borrar la compra del ${fechaLarga(v.fecha)} (${plata(v.total)})? Se borran también sus cobros.`)) return;
+    await api(`ventas/${v.id}`, { metodo: "DELETE" });
+    avisar("Compra borrada");
+    cargar();
+  }
+
+  if (error) return <Pantalla><div className="px-5 pt-4"><Volver a="/" texto="Clientas" /><p className="mt-6 text-peligro">{error}</p></div></Pantalla>;
+  if (!c) return <Pantalla><CargandoFicha /></Pantalla>;
+
+  const wa = c.telefono ? linkWhatsApp(c.telefono) : null;
+  const debe = c.ventas.reduce((s, v) => s + v.cuotas.reduce((t, q) => t + saldo(q), 0), 0);
+  const compro = c.ventas.reduce((s, v) => s + v.total, 0);
+  const abrirCobro = (q: Cuota, v: Venta) => setCobro({ ...q, venta_fecha: v.fecha, nombre: c.nombre, telefono: c.telefono });
+
+  return (
+    <Pantalla>
+      <div className="flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),8px)]">
+        <Volver a="/" texto="Clientas" />
+        <button onClick={() => ir(`/clienta/${c.id}/editar`)} className="flex h-11 items-center gap-1.5 px-2 text-[14px] font-medium text-gris">
+          <Pencil className="size-4" aria-hidden /> Editar
+        </button>
+      </div>
+
+      <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] md:items-start md:gap-8">
+        <div className="md:sticky md:top-4">
+          <div className="flex items-center gap-3.5 px-5 pb-4 pt-1">
+            <Inicial nombre={c.nombre} grande />
+            <div className="min-w-0">
+              <h1 className="entra text-[26px] leading-[1.1]" style={orden(1)}>{c.nombre}</h1>
+              {c.telefono && <p className="entra mt-0.5 text-[14px] text-gris" style={orden(2)}>{c.telefono}</p>}
+            </div>
+          </div>
+
+          {(wa || c.direccion) && (
+            <div style={orden(3)} className="entra mx-5 mb-3 flex gap-2">
+              {wa && (
+                <a href={wa} target="_blank" rel="noopener" className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-wa text-[15px] font-semibold text-white transition-transform active:scale-[0.98]">
+                  <IconoWhatsApp /> WhatsApp
+                </a>
+              )}
+              {c.direccion && (
+                <a href={linkMaps(c.direccion)} target="_blank" rel="noopener" className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl border border-linea bg-white text-[15px] font-semibold transition-transform active:scale-[0.98]">
+                  <MapPin className="size-5 text-agua" aria-hidden /> Cómo llegar
+                </a>
+              )}
+            </div>
+          )}
+          {c.telefono && !wa && <p className="mx-5 mb-3 text-[13px] text-gris">El teléfono no parece completo para armar el WhatsApp. Revisalo en Editar.</p>}
+
+          <div className="entra grid grid-cols-2 gap-2.5 px-5" style={orden(4)}>
+            <div className={cn("rounded-2xl border px-4 py-3", debe > 0 ? "border-alerta/30 bg-alerta-f" : "border-linea bg-white")}>
+              <p className="text-[12px] text-gris">Te debe</p>
+              <p className={cn("cifra mt-0.5 text-[19px] font-semibold", debe > 0 && "text-alerta")}>{plata(debe)}</p>
+            </div>
+            <div className="rounded-2xl border border-linea bg-white px-4 py-3">
+              <p className="text-[12px] text-gris">Te compró</p>
+              <p className="cifra mt-0.5 text-[19px] font-semibold">{plata(compro)}</p>
+            </div>
+          </div>
+
+          {c.direccion && <p style={orden(5)} className="entra mx-5 mt-2.5 flex gap-2 text-[14px] text-gris"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />{c.direccion}</p>}
+          {c.talles && <p style={orden(5)} className="entra mx-5 mt-1.5 flex gap-2 text-[14px] text-gris"><Ruler className="mt-0.5 size-4 shrink-0" aria-hidden />{c.talles}</p>}
+          {c.notas && <p style={orden(5)} className="entra mx-5 mt-2.5 whitespace-pre-line rounded-2xl bg-menta px-4 py-3 text-[14px] text-[#2f4a45]">{c.notas}</p>}
+        </div>
+
+        <div>
+          <div className="entra flex items-baseline justify-between px-5 pb-2 pt-6 md:pt-2" style={orden(5)}>
+            <h2 className="text-[16px] font-semibold tracking-normal">Compras</h2>
+            <span className="text-[13px] text-gris">{c.ventas.length === 1 ? "1 en total" : `${c.ventas.length} en total`}</span>
+          </div>
+
+          {c.ventas.length === 0 && (
+            <p style={orden(6)} className="entra mx-5 rounded-2xl border border-dashed border-menta-2 px-5 py-8 text-center text-[15px] text-gris">
+              Todavía no te compró nada. Tocá "Nueva venta" para anotar la primera.
+            </p>
+          )}
+
+          <ul className="flex flex-col gap-2.5 px-5">
+            {c.ventas.map((v, n) => {
+              const falta = v.cuotas.reduce((t, q) => t + saldo(q), 0);
+              const expandida = n === 0 || abierta === v.id || falta > 0;
+              const prendas = v.items.reduce((t, i) => t + i.cantidad, 0);
+              return (
+                <li key={v.id} className="entra rounded-[20px] border border-linea bg-white p-4" style={orden(6 + n)}>
+                  <button className="flex w-full items-start justify-between gap-3 text-left" onClick={() => setAbierta(abierta === v.id ? null : v.id)} aria-expanded={expandida}>
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-semibold">{fechaLarga(v.fecha)}</span>
+                      <span className="block truncate text-[13px] text-gris">
+                        {prendas === 1 ? "1 prenda" : `${prendas} prendas`}
+                        {!expandida && ` · ${v.items.map((i) => i.prenda).join(", ")}`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="cifra block text-[15px] font-semibold">{plata(v.total)}</span>
+                      <span className={cn("block text-[12px]", falta > 0 ? "font-medium text-alerta" : "text-agua")}>{falta > 0 ? `Debe ${plata(falta)}` : "Pagada"}</span>
+                    </span>
+                  </button>
+                  {expandida && (
+                    <div className={n === 0 ? undefined : "despliega"}>
+                      <ul className="mt-3 flex flex-col gap-1.5 border-b border-linea pb-3">
+                        {v.items.map((i) => (
+                          <li key={i.id} className="flex items-baseline gap-2 text-[14.5px]">
+                            <span className="min-w-0 flex-1 truncate">
+                              {i.cantidad > 1 && <span className="font-semibold">{i.cantidad} × </span>}{i.prenda}
+                              {i.talle && <span className="text-gris"> · talle {i.talle}</span>}
+                            </span>
+                            <span className="cifra font-semibold">{plata(i.precio * i.cantidad)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="mt-1.5">
+                        {v.cuotas.map((q) => <EstadoCuota key={q.id} q={q} alTocar={() => abrirCobro(q, v)} />)}
+                      </div>
+                      {v.notas && <p className="mt-1.5 whitespace-pre-line text-[14px] text-gris">{v.notas}</p>}
+                      <div className="mt-2 flex justify-end">
+                        <button onClick={() => borrarVenta(v)} className="flex h-10 items-center gap-1.5 rounded-xl px-2 text-[13px] text-gris">
+                          <Trash2 className="size-4" aria-hidden /> Borrar compra
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+
+      <HojaCobro cobro={cobro} alCerrar={() => setCobro(null)} alCambiar={cargar} />
+      <BotonFlotante conTabs={false} onClick={() => ir(`/clienta/${c.id}/venta`)}><span className="text-[20px] leading-none">+</span> Nueva venta</BotonFlotante>
+    </Pantalla>
+  );
+}
+
+export function FormClienta({ id }: { id?: number }) {
+  const [nombre, setNombre] = useState("");
+  const [telefono, setTelefono] = useState("");
+  const [direccion, setDireccion] = useState("");
+  const [talles, setTalles] = useState("");
+  const [notas, setNotas] = useState("");
+  const [error, setError] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [listo, setListo] = useState(!id);
+
+  useEffect(() => {
+    if (!id) return;
+    api<Clienta>(`clientas/${id}`).then((c) => {
+      setNombre(c.nombre); setTelefono(c.telefono); setDireccion(c.direccion); setTalles(c.talles); setNotas(c.notas); setListo(true);
+    }).catch((e) => setError(e.message));
+  }, [id]);
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setGuardando(true);
+    try {
+      const datos = { nombre, telefono, direccion, talles, notas };
+      if (id) {
+        await api(`clientas/${id}`, { metodo: "PUT", datos });
+        avisar("Cambios guardados");
+        ir(`/clienta/${id}`, true);
+      } else {
+        const r = await api<{ id: number }>("clientas", { datos });
+        avisar("Clienta cargada");
+        ir(`/clienta/${r.id}`, true);
+      }
+    } catch (err) {
+      setError((err as Error).message);
+      setGuardando(false);
+    }
+  }
+
+  async function borrar() {
+    if (!id || !confirm(`¿Borrar a ${nombre} con todas sus compras y cobros? No se puede deshacer.`)) return;
+    await api(`clientas/${id}`, { metodo: "DELETE" });
+    avisar("Clienta borrada");
+    ir("/", true);
+  }
+
+  const wa = telefono ? linkWhatsApp(telefono) : null;
+
+  return (
+    <Pantalla angosta>
+      <div className="px-4 pt-[max(env(safe-area-inset-top),8px)]">
+        <Volver a={id ? `/clienta/${id}` : "/"} texto={id ? "Volver" : "Clientas"} />
+      </div>
+      <h1 className="entra px-5 pb-5 pt-1 text-[28px] leading-tight">{id ? "Editar clienta" : "Nueva clienta"}</h1>
+      {!listo ? <Cargando /> : (
+        <form onSubmit={guardar} className="entra flex flex-col gap-4 px-5" style={orden(1)}>
+          <Campo etiqueta="Nombre y apellido">
+            <input className={claseInput} value={nombre} onChange={(e) => setNombre(e.target.value)} required autoFocus={!id} autoCapitalize="words" placeholder="Claudia Acosta" />
+          </Campo>
+          <Campo etiqueta="Teléfono" ayuda={telefono ? (wa ? "Listo: se arma el botón de WhatsApp." : "Poné el número con característica, ej. 291 445 1203.") : "Con el teléfono se arma solo el botón de WhatsApp."}>
+            <input className={claseInput} value={telefono} onChange={(e) => setTelefono(e.target.value)} inputMode="tel" autoComplete="off" placeholder="291 445 1203" />
+          </Campo>
+          <Campo etiqueta="Dirección" ayuda="Para abrir el mapa cuando vas a entregarle.">
+            <input className={claseInput} value={direccion} onChange={(e) => setDireccion(e.target.value)} autoComplete="off" placeholder="Calle 123, barrio" />
+          </Campo>
+          <Campo etiqueta="Talles">
+            <input className={claseInput} value={talles} onChange={(e) => setTalles(e.target.value)} autoComplete="off" placeholder="Remera M · jean 40 · calza 38" />
+          </Campo>
+          <Campo etiqueta="Notas">
+            <textarea className={`${claseInput} h-28 resize-none py-3`} value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Lo que le gusta, colores, cuándo le queda bien que pases…" />
+          </Campo>
+          <MensajeError texto={error} />
+          <Boton tipo="submit" cargando={guardando} className="mt-1">{id ? "Guardar cambios" : "Cargar clienta"}</Boton>
+          {id && <Boton variante="peligro" onClick={borrar}><Trash2 className="size-4" aria-hidden /> Borrar clienta</Boton>}
+        </form>
+      )}
+    </Pantalla>
+  );
+}

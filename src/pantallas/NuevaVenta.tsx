@@ -1,0 +1,201 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Minus, Plus, X } from "lucide-react";
+import { api } from "@/lib/api";
+import type { Clienta, Forma } from "@/lib/tipos";
+import { conPuntos, fechaLarga, hoyIso, leerPlata, plata, sumarMes } from "@/lib/util";
+import { cn, ir } from "@/lib/navegacion";
+import { Boton, Campo, Cargando, MensajeError, Pantalla, Volver, avisar, claseInput, orden } from "@/ui";
+import { SelectorForma } from "@/pantallas/Cobros";
+
+type Fila = { clave: number; prenda: string; talle: string; cantidad: number; costo: string; precio: string };
+type PagaHoy = "mitad" | "todo" | "nada";
+
+let siguiente = 1;
+const filaNueva = (): Fila => ({ clave: siguiente++, prenda: "", talle: "", cantidad: 1, costo: "", precio: "" });
+const valor = (s: string) => { const n = leerPlata(s); return isNaN(n) ? 0 : n; };
+
+export function NuevaVenta({ clientaId }: { clientaId: number }) {
+  const [nombre, setNombre] = useState<string | null>(null);
+  const [fecha, setFecha] = useState(hoyIso());
+  const [filas, setFilas] = useState<Fila[]>([filaNueva()]);
+  const [pagaHoy, setPagaHoy] = useState<PagaHoy>("mitad");
+  const [forma, setForma] = useState<Forma>("");
+  const [notas, setNotas] = useState("");
+  const [error, setError] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const enfocar = useRef<number | null>(null);
+
+  useEffect(() => {
+    api<Clienta>(`clientas/${clientaId}`).then((c) => setNombre(c.nombre)).catch((e) => setError(e.message));
+  }, [clientaId]);
+
+  useEffect(() => {
+    if (enfocar.current == null) return;
+    document.getElementById(`prenda-${enfocar.current}`)?.focus();
+    enfocar.current = null;
+  }, [filas.length]);
+
+  const cambiar = (clave: number, cambio: Partial<Fila>) => setFilas((f) => f.map((x) => (x.clave === clave ? { ...x, ...cambio } : x)));
+  const agregar = () => { const n = filaNueva(); enfocar.current = n.clave; setFilas((f) => [...f, n]); };
+  const sacar = (clave: number) => setFilas((f) => (f.length > 1 ? f.filter((x) => x.clave !== clave) : f));
+
+  const total = Math.round(filas.reduce((s, f) => s + f.cantidad * valor(f.precio), 0));
+  const costo = Math.round(filas.reduce((s, f) => s + f.cantidad * valor(f.costo), 0));
+  const ganancia = total - costo;
+  const mitad1 = Math.ceil(total / 2);
+  const mitad2 = total - mitad1;
+  const sinCosto = filas.some((f) => f.prenda.trim() && f.precio && !f.costo);
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    const usadas = filas.filter((f) => f.prenda.trim() || f.precio || f.costo);
+    if (!usadas.length) return setError("Cargá al menos una prenda.");
+    for (const f of usadas) {
+      if (!f.prenda.trim()) return setError("A una prenda le falta el nombre.");
+      if (!(valor(f.precio) > 0)) return setError(`Falta el precio de "${f.prenda.trim()}".`);
+    }
+    setGuardando(true);
+    try {
+      await api("ventas", {
+        datos: {
+          clienta_id: clientaId, fecha, notas, paga_hoy: pagaHoy, forma,
+          items: usadas.map((f) => ({ prenda: f.prenda, talle: f.talle, cantidad: f.cantidad, costo: valor(f.costo), precio: valor(f.precio) })),
+        },
+      });
+      avisar("Venta anotada");
+      ir(`/clienta/${clientaId}`, true);
+    } catch (err) {
+      setError((err as Error).message);
+      setGuardando(false);
+    }
+  }
+
+  if (!nombre && !error) return <Pantalla angosta><Cargando /></Pantalla>;
+
+  const opcion = (v: PagaHoy, t: string) => (
+    <button
+      type="button" onClick={() => setPagaHoy(v)} aria-pressed={pagaHoy === v}
+      className={cn("h-11 flex-1 rounded-[13px] text-[14px] font-semibold transition-colors", pagaHoy === v ? "bg-white text-tinta shadow-sm" : "text-gris")}
+    >{t}</button>
+  );
+
+  return (
+    <Pantalla angosta>
+      <div className="px-4 pt-[max(env(safe-area-inset-top),8px)]">
+        <Volver a={`/clienta/${clientaId}`} texto={nombre || "Volver"} />
+      </div>
+      <h1 className="entra px-5 pb-4 pt-1 text-[28px] leading-tight">Nueva venta</h1>
+
+      <form onSubmit={guardar} className="flex flex-col gap-4 px-5">
+        <div className="entra" style={orden(1)}>
+          <Campo etiqueta="Fecha de entrega">
+            <input type="date" className={claseInput} value={fecha} onChange={(e) => setFecha(e.target.value || hoyIso())} required />
+          </Campo>
+        </div>
+
+        <section className="entra" style={orden(2)}>
+          <h2 className="pb-2 text-[13px] font-medium tracking-normal text-gris">Prendas</h2>
+          <ul className="flex flex-col gap-2.5">
+            {filas.map((f, n) => (
+              <li key={f.clave} className="despliega rounded-[20px] border border-linea bg-white p-3">
+                <div className="flex items-center gap-2">
+                  <label className="flex-1">
+                    <span className="sr-only">Prenda {n + 1}</span>
+                    <input
+                      id={`prenda-${f.clave}`} className={claseInput} value={f.prenda} onChange={(e) => cambiar(f.clave, { prenda: e.target.value })}
+                      placeholder="Ej. jean mom negro" autoCapitalize="sentences" autoComplete="off"
+                    />
+                  </label>
+                  {filas.length > 1 && (
+                    <button type="button" onClick={() => sacar(f.clave)} aria-label="Sacar prenda" className="grid size-11 shrink-0 place-items-center rounded-2xl text-gris">
+                      <X className="size-5" aria-hidden />
+                    </button>
+                  )}
+                </div>
+                <div className="mt-2 grid grid-cols-[1fr_1fr] gap-2">
+                  <Campo etiqueta="Le costó a vos">
+                    <input className={claseInput} value={f.costo} onChange={(e) => cambiar(f.clave, { costo: conPuntos(e.target.value) })} inputMode="numeric" placeholder="$ 0" />
+                  </Campo>
+                  <Campo etiqueta="Se la vendés a">
+                    <input className={claseInput} value={f.precio} onChange={(e) => cambiar(f.clave, { precio: conPuntos(e.target.value) })} inputMode="numeric" placeholder="$ 0" />
+                  </Campo>
+                </div>
+                <div className="mt-2 grid grid-cols-[1fr_auto] items-end gap-2">
+                  <Campo etiqueta="Talle">
+                    <input className={claseInput} value={f.talle} onChange={(e) => cambiar(f.clave, { talle: e.target.value })} autoComplete="off" placeholder="M, 40…" />
+                  </Campo>
+                  <div>
+                    <span className="mb-1.5 block text-[13px] font-medium text-gris">Cantidad</span>
+                    <div className="flex h-12 items-center rounded-2xl border border-linea">
+                      <button type="button" onClick={() => cambiar(f.clave, { cantidad: Math.max(1, f.cantidad - 1) })} aria-label="Una menos" className="grid size-11 place-items-center text-gris disabled:opacity-40" disabled={f.cantidad <= 1}>
+                        <Minus className="size-4" aria-hidden />
+                      </button>
+                      <span className="cifra w-7 text-center text-[16px] font-semibold" aria-live="polite">{f.cantidad}</span>
+                      <button type="button" onClick={() => cambiar(f.clave, { cantidad: Math.min(99, f.cantidad + 1) })} aria-label="Una más" className="grid size-11 place-items-center text-gris">
+                        <Plus className="size-4" aria-hidden />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <button type="button" onClick={agregar} className="mt-2.5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-menta-2 text-[15px] font-semibold text-agua">
+            <Plus className="size-5" aria-hidden /> Agregar otra prenda
+          </button>
+        </section>
+
+        <section className="entra rounded-[20px] bg-menta p-4" style={orden(3)}>
+          <div className="flex items-baseline justify-between">
+            <span className="text-[15px] font-medium">Total</span>
+            <span className="cifra text-[26px] font-bold tracking-tight">{plata(total)}</span>
+          </div>
+          {total > 0 && (
+            <p className="mt-0.5 text-right text-[13px] text-[#2f4a45]">
+              Ganás <span className="cifra font-semibold">{plata(ganancia)}</span>
+              {sinCosto && " (hay prendas sin costo)"}
+            </p>
+          )}
+
+          <p className="mb-2 mt-4 text-[13px] font-medium text-[#2f4a45]">¿Cuánto te paga hoy?</p>
+          <div className="flex gap-1 rounded-2xl bg-menta-2/60 p-1" role="group" aria-label="Cuánto te paga hoy">
+            {opcion("mitad", "La mitad")}
+            {opcion("todo", "Todo")}
+            {opcion("nada", "Nada")}
+          </div>
+
+          {total > 0 && (
+            <ul className="mt-3 flex flex-col gap-1 text-[14px]">
+              <li className="flex justify-between gap-3">
+                <span>1ª mitad · {pagaHoy === "nada" ? `queda para el ${fechaLarga(fecha)}` : "cobrada hoy"}</span>
+                <span className="cifra font-semibold">{plata(mitad1)}</span>
+              </li>
+              {mitad2 > 0 && (
+                <li className="flex justify-between gap-3">
+                  <span>2ª mitad · {pagaHoy === "todo" ? "cobrada hoy" : `vence el ${fechaLarga(sumarMes(fecha))}`}</span>
+                  <span className="cifra font-semibold">{plata(mitad2)}</span>
+                </li>
+              )}
+            </ul>
+          )}
+
+          {pagaHoy !== "nada" && (
+            <div className="mt-3">
+              <SelectorForma valor={forma} cambiar={setForma} />
+            </div>
+          )}
+        </section>
+
+        <div className="entra" style={orden(4)}>
+          <Campo etiqueta="Notas (opcional)">
+            <textarea className={`${claseInput} h-20 resize-none py-3`} value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Algo para acordarte de esta venta…" />
+          </Campo>
+        </div>
+
+        <MensajeError texto={error} />
+        <Boton tipo="submit" cargando={guardando} disabled={total <= 0}>Guardar venta{total > 0 && ` · ${plata(total)}`}</Boton>
+      </form>
+    </Pantalla>
+  );
+}
