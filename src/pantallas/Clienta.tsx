@@ -177,9 +177,16 @@ export function FichaClienta({ id }: { id: number }) {
                             <IconoWhatsApp /> Mandar detalle
                           </button>
                         ) : <span />}
+                        <span className="flex items-center">
+                        {v.tipo !== "deuda" && (
+                          <button onClick={() => ir(`/clienta/${c.id}/venta/${v.id}`)} className="flex h-10 items-center gap-1.5 rounded-xl px-2 text-[13px] text-gris">
+                            <Pencil className="size-4" aria-hidden /> Editar
+                          </button>
+                        )}
                         <button onClick={() => borrarVenta(v)} className="flex h-10 items-center gap-1.5 rounded-xl px-2 text-[13px] text-gris">
-                          <Trash2 className="size-4" aria-hidden /> {v.tipo === "deuda" ? "Borrar deuda" : "Borrar compra"}
+                          <Trash2 className="size-4" aria-hidden /> {v.tipo === "deuda" ? "Borrar deuda" : "Borrar"}
                         </button>
+                        </span>
                       </div>
                     </div>
                   )}

@@ -409,7 +409,51 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     return json({ id: v!.id, clienta_id: clientaId }, 201);
   }
 
+  // Editar una venta: fecha, prendas y notas. Recalcula el total y ajusta lo que falta cobrar.
   m = ruta.match(/^ventas\/(\d+)$/);
+  if (m && metodo === "PUT") {
+    const id = Number(m[1]);
+    const v = await db.prepare("SELECT id, fecha, tipo FROM ventas WHERE id = ?").bind(id).first<{ id: number; fecha: string; tipo: string }>();
+    if (!v) return error("Esa venta ya no existe.", 404);
+    if (v.tipo !== "venta") return error("Las deudas se cambian desde el cobro.");
+    const b = await cuerpo();
+    const fecha = texto(b.fecha, 10);
+    if (!esFecha(fecha)) return error("La fecha no es válida.");
+    const items = (Array.isArray(b.items) ? b.items : []).map((i: any) => ({
+      prenda: texto(i?.prenda, 120), cantidad: Math.floor(numero(i?.cantidad) || 1), precio: Math.max(0, Math.round(numero(i?.precio) || 0)),
+    })).filter((i) => i.prenda);
+    if (!items.length) return error("Dejá al menos una prenda.");
+    for (const i of items) {
+      if (!(i.cantidad >= 1 && i.cantidad <= 999)) return error(`Revisá la cantidad de "${i.prenda}".`);
+      if (!(i.precio > 0)) return error(`Falta el precio de "${i.prenda}".`);
+    }
+    const total = items.reduce((t, i) => t + i.cantidad * i.precio, 0);
+    const { results: qs } = await db.prepare(`SELECT q.id, q.numero, q.monto, q.vence, ${PAGADO} AS pagado FROM cuotas q WHERE q.venta_id = ? ORDER BY q.numero`)
+      .bind(id).all<{ id: number; numero: number; monto: number; vence: string; pagado: number }>();
+    const pagadoTotal = qs.reduce((t, q) => t + q.pagado, 0);
+    if (total < pagadoTotal) return error(`Ya te pagó ${pagadoTotal.toLocaleString("es-AR")}: el total no puede ser menos que eso.`);
+    // Reparte el total nuevo entre las cuotas sin bajar ninguna por debajo de lo ya pagado
+    const nuevos: number[] = [];
+    if (qs.length === 1) nuevos.push(total);
+    else if (qs.length >= 2) {
+      // Si la 1ª ya estaba pagada entera, queda como está y la diferencia va a la 2ª
+      const primeraPaga = qs[0].pagado >= qs[0].monto - 0.5;
+      let c1 = primeraPaga ? Math.min(Math.round(qs[0].monto), total) : Math.max(Math.ceil(total / 2), Math.round(qs[0].pagado));
+      let c2 = total - c1;
+      if (c2 < qs[1].pagado) { c2 = Math.round(qs[1].pagado); c1 = total - c2; }
+      nuevos.push(c1, c2);
+    }
+    const ops: D1PreparedStatement[] = [
+      db.prepare("UPDATE ventas SET fecha = ?, total = ?, notas = ? WHERE id = ?").bind(fecha, total, texto(b.notas, 2000), id),
+      db.prepare("DELETE FROM venta_items WHERE venta_id = ?").bind(id),
+      ...items.map((i) => db.prepare("INSERT INTO venta_items (venta_id, prenda, talle, cantidad, costo, precio) VALUES (?, ?, '', ?, 0, ?)").bind(id, i.prenda, i.cantidad, i.precio)),
+      ...qs.slice(0, 2).map((q, n) => db.prepare("UPDATE cuotas SET monto = ?, vence = ? WHERE id = ?")
+        .bind(nuevos[n], q.numero === 1 && q.vence === v.fecha ? fecha : q.vence, q.id)),
+    ];
+    await db.batch(ops);
+    return json({ ok: true });
+  }
+
   if (m && metodo === "DELETE") {
     const id = Number(m[1]);
     await db.batch([

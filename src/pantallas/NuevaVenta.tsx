@@ -82,7 +82,8 @@ export function ElegirClienta({ abierta, alCerrar, alElegir, titulo = "¿A quié
   );
 }
 
-export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
+export function NuevaVenta({ clientaId: inicial, ventaId }: { clientaId?: number; ventaId?: number }) {
+  const editando = !!ventaId;
   const [clientaId, setClientaId] = useState<number | null>(inicial ?? null);
   const [eligiendo, setEligiendo] = useState(!inicial);
   const [nombre, setNombre] = useState<string | null>(null);
@@ -107,8 +108,22 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
 
   useEffect(() => {
     if (!inicial) return;
-    api<Clienta>(`clientas/${inicial}`).then((c) => setNombre(c.nombre)).catch((e) => setError(e.message));
-  }, [inicial]);
+    api<Clienta>(`clientas/${inicial}`).then((c) => {
+      setNombre(c.nombre);
+      if (!ventaId) return;
+      // Editar: carga lo que ya tiene la venta
+      const v = c.ventas.find((x) => x.id === ventaId);
+      if (!v) return setError("No encontré esa venta.");
+      setFecha(v.fecha);
+      setNotas(v.notas);
+      const sinPrecios = v.items.every((i) => !i.precio);
+      setFilas(v.items.length
+        // Ventas viejas sin precio por prenda: el total va en la primera para no perderlo
+        ? v.items.map((i, n) => ({ clave: siguiente++, prenda: i.prenda, cantidad: sinPrecios && n === 0 ? 1 : i.cantidad,
+            precio: i.precio ? i.precio.toLocaleString("es-AR") : sinPrecios && n === 0 ? v.total.toLocaleString("es-AR") : "" }))
+        : [{ ...filaNueva(), prenda: "Prenda", precio: v.total.toLocaleString("es-AR") }]);
+    }).catch((e) => setError(e.message));
+  }, [inicial, ventaId]);
 
   useEffect(() => {
     if (enfocar.current == null) return;
@@ -137,6 +152,21 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
     const sinPrecio = filas.find((f) => f.prenda.trim() && !(valor(f.precio) > 0));
     if (sinPrecio) return setError(`Falta el precio de "${sinPrecio.prenda.trim()}".`);
     if (!(total > 0)) return setError("Poné el precio de lo que se llevó.");
+    if (editando) {
+      setGuardando(true);
+      try {
+        await api(`ventas/${ventaId}`, {
+          metodo: "PUT",
+          datos: { fecha, notas, items: filas.filter((f) => f.prenda.trim() || valor(f.precio) > 0).map((f) => ({ prenda: f.prenda.trim() || "Prenda", cantidad: f.cantidad, precio: Math.round(valor(f.precio)) })) },
+        });
+        avisar("Venta actualizada");
+        ir(`/clienta/${clientaId}`, true);
+      } catch (err) {
+        setError((err as Error).message);
+        setGuardando(false);
+      }
+      return;
+    }
     if (dosCuotas && (!venceC1 || !venceC2)) return setError("Elegí la fecha de cada cuota.");
     if (dosCuotas && venceC2 < venceC1) return setError("La 2ª cuota tiene que ser después de la 1ª.");
     if (!dosCuotas && falta > 0 && !vence) return setError("Elegí para cuándo te paga lo que falta.");
@@ -172,7 +202,7 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
       <div className="px-4 pt-[max(env(safe-area-inset-top),8px)]">
         <Volver a={inicial ? `/clienta/${inicial}` : "/"} texto={inicial ? nombre || "Volver" : "Clientas"} />
       </div>
-      <h1 className="entra px-5 pb-4 pt-1 text-[28px] leading-tight">Nueva venta</h1>
+      <h1 className="entra px-5 pb-4 pt-1 text-[28px] leading-tight">{editando ? "Editar venta" : "Nueva venta"}</h1>
 
       <form onSubmit={guardar} className="flex flex-col gap-4 px-5">
         {!inicial && (
@@ -239,7 +269,9 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
             <span className="text-[15px] font-medium">Total</span>
             <span className="cifra text-[28px] font-bold tracking-tight">{plata(total)}</span>
           </div>
+          {editando && <p className="mt-2 text-[13px] text-[#2f4a45]">Lo que falta cobrar se ajusta solo al total nuevo. Los pagos y las fechas se cambian desde cada cobro.</p>}
 
+          {!editando && <>
           <p className="mb-2 mt-4 text-[13px] font-medium text-[#2f4a45]">¿Cuánto te paga hoy?</p>
           <div className="grid grid-cols-4 gap-1 rounded-2xl bg-menta-2/60 p-1" role="group" aria-label="Cuánto te paga hoy">
             {opcion("todo", "Todo")}
@@ -317,6 +349,7 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
               <SelectorForma valor={forma} cambiar={setForma} />
             </div>
           )}
+                  </>}
         </section>
 
         <div className="entra" style={orden(4)}>
@@ -326,7 +359,7 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
         </div>
 
         <MensajeError texto={error} />
-        <Boton tipo="submit" cargando={guardando} disabled={total <= 0 || parcialMal}>Guardar venta{total > 0 && ` · ${plata(total)}`}</Boton>
+        <Boton tipo="submit" cargando={guardando} disabled={total <= 0 || (!editando && parcialMal)}>{editando ? "Guardar cambios" : "Guardar venta"}{total > 0 && ` · ${plata(total)}`}</Boton>
       </form>
       {!inicial && <ElegirClienta abierta={eligiendo} alCerrar={() => setEligiendo(false)} alElegir={elegir} />}
     </Pantalla>
