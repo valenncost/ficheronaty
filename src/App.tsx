@@ -7,6 +7,7 @@ import { Acceso } from "@/pantallas/Acceso";
 import { Clientas } from "@/pantallas/Clientas";
 import { FichaClienta, FormClienta } from "@/pantallas/Clienta";
 import { NuevaVenta } from "@/pantallas/NuevaVenta";
+import { NuevaDeuda } from "@/pantallas/NuevaDeuda";
 import { Cobros } from "@/pantallas/Cobros";
 import { Compras } from "@/pantallas/Compras";
 import { Numeros } from "@/pantallas/Numeros";
@@ -41,7 +42,8 @@ export default function App() {
   if (!estado) return null;
   if (!estado.logueada) return <Acceso configurada={estado.configurada} alEntrar={() => setEstado({ configurada: true, logueada: true })} />;
 
-  const camino = ruta.split("?")[0];
+  const [camino, consulta = ""] = ruta.split("?");
+  const q = new URLSearchParams(consulta);
   const p = camino.split("/").filter(Boolean);
   const salir = () => setEstado({ configurada: true, logueada: false });
   let pantalla;
@@ -49,7 +51,9 @@ export default function App() {
   else if (p[0] === "clienta" && p[1] && p[2] === "editar") pantalla = <FormClienta id={Number(p[1])} />;
   else if (p[0] === "clienta" && p[1] && p[2] === "venta") pantalla = <NuevaVenta clientaId={Number(p[1])} />;
   else if (p[0] === "clienta" && p[1]) pantalla = <FichaClienta key={p[1]} id={Number(p[1])} />;
+  else if (p[0] === "clienta" && p[1] && p[2] === "deuda") pantalla = <NuevaDeuda clientaId={Number(p[1])} volver={`/clienta/${p[1]}`} />;
   else if (p[0] === "venta") pantalla = <NuevaVenta />;
+  else if (p[0] === "deuda") pantalla = <NuevaDeuda volver={q.get("volver") || "/"} />;
   else if (p[0] === "cobros") pantalla = <Cobros />;
   else if (p[0] === "compras") pantalla = <Compras />;
   else if (p[0] === "numeros") pantalla = <Numeros alSalir={salir} />;

@@ -164,6 +164,9 @@ async function asegurarEsquema(db: D1Database) {
     db.prepare(`INSERT INTO config (clave, valor) SELECT 'codigo_hash', ?
       WHERE NOT EXISTS (SELECT 1 FROM config WHERE clave IN ('password_hash', 'codigo_hash'))`).bind(CODIGO_HASH),
   ]);
+  // Columnas que se sumaron después: se agregan solas
+  const { results: cols } = await db.prepare("PRAGMA table_info(ventas)").all<{ name: string }>();
+  if (!cols.some((c) => c.name === "tipo")) await db.prepare("ALTER TABLE ventas ADD COLUMN tipo TEXT NOT NULL DEFAULT 'venta'").run();
   esquemaListo = true;
 }
 
@@ -260,8 +263,8 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
   if (ruta === "clientas" && metodo === "GET") {
     const { results } = await db.prepare(`
       SELECT c.id, c.nombre, c.telefono,
-        (SELECT COUNT(*) FROM ventas v WHERE v.clienta_id = c.id) AS compras,
-        (SELECT MAX(fecha) FROM ventas v WHERE v.clienta_id = c.id) AS ultima,
+        (SELECT COUNT(*) FROM ventas v WHERE v.clienta_id = c.id AND v.tipo = 'venta') AS compras,
+        (SELECT MAX(fecha) FROM ventas v WHERE v.clienta_id = c.id AND v.tipo = 'venta') AS ultima,
         (SELECT COALESCE(SUM(${SALDO}), 0) FROM cuotas q JOIN ventas v ON v.id = q.venta_id WHERE v.clienta_id = c.id) AS debe
       FROM clientas c`).all();
     return json(results);
@@ -287,7 +290,7 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
       const clienta = await db.prepare("SELECT id, nombre, telefono, direccion, talles, notas FROM clientas WHERE id = ?").bind(id).first();
       if (!clienta) return error("No existe esa clienta.", 404);
       const [ventas, items, cuotas, pagos] = await db.batch([
-        db.prepare("SELECT id, fecha, total, costo, notas FROM ventas WHERE clienta_id = ? ORDER BY fecha DESC, id DESC").bind(id),
+        db.prepare("SELECT id, fecha, total, costo, notas, tipo FROM ventas WHERE clienta_id = ? ORDER BY fecha DESC, id DESC").bind(id),
         db.prepare("SELECT i.id, i.venta_id, i.prenda, i.talle, i.cantidad, i.costo, i.precio FROM venta_items i JOIN ventas v ON v.id = i.venta_id WHERE v.clienta_id = ? ORDER BY i.id").bind(id),
         db.prepare(`SELECT q.id, q.venta_id, q.numero, q.monto, q.vence, ${PAGADO} AS pagado FROM cuotas q JOIN ventas v ON v.id = q.venta_id WHERE v.clienta_id = ? ORDER BY q.numero`).bind(id),
         db.prepare("SELECT p.id, p.cuota_id, p.fecha, p.monto, p.forma FROM pagos p JOIN cuotas q ON q.id = p.cuota_id JOIN ventas v ON v.id = q.venta_id WHERE v.clienta_id = ? ORDER BY p.fecha, p.id").bind(id),
@@ -360,7 +363,9 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
       db.prepare("INSERT INTO venta_items (venta_id, prenda, talle, cantidad, costo, precio) VALUES (?, ?, ?, ?, 0, 0)")
         .bind(vid, i.prenda, i.talle, i.cantidad));
     ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(vid, pago1, fecha));
-    if (pago2 > 0) ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 2, ?, ?)").bind(vid, pago2, sumarMes(fecha)));
+    const venceElegido = texto(b.vence, 10);
+    const vence2 = esFecha(venceElegido) && venceElegido >= fecha ? venceElegido : sumarMes(fecha);
+    if (pago2 > 0) ops.push(db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 2, ?, ?)").bind(vid, pago2, vence2));
     if (pagaHoy !== "nada") ops.push(db.prepare(`INSERT INTO pagos (cuota_id, fecha, monto, forma) VALUES (${cuota(1)}, ?, ?, ?)`).bind(fecha, pago1, fp));
     try {
       await db.batch(ops);
@@ -369,6 +374,24 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
       throw e;
     }
     return json({ id: vid }, 201);
+  }
+
+  // Deuda que ya existía (del cuaderno): no cuenta como venta del mes, solo como algo a cobrar
+  if (ruta === "deudas" && metodo === "POST") {
+    const b = await cuerpo();
+    const clientaId = numero(b.clienta_id);
+    const monto = Math.round(numero(b.monto));
+    const vence = texto(b.vence, 10);
+    if (!Number.isInteger(clientaId)) return error("Falta la clienta.");
+    const existe = await db.prepare("SELECT id FROM clientas WHERE id = ?").bind(clientaId).first();
+    if (!existe) return error("No existe esa clienta.", 404);
+    if (!(monto > 0 && monto < 1e10)) return error("Poné cuánto te debe.");
+    if (!esFecha(vence)) return error("Elegí para cuándo te tiene que pagar.");
+    const hoy = esFecha(texto(b.hoy, 10)) ? texto(b.hoy, 10) : new Date().toISOString().slice(0, 10);
+    const v = await db.prepare("INSERT INTO ventas (clienta_id, fecha, total, costo, notas, tipo) VALUES (?, ?, ?, 0, ?, 'deuda') RETURNING id")
+      .bind(clientaId, hoy, monto, texto(b.detalle, 500)).first<{ id: number }>();
+    await db.prepare("INSERT INTO cuotas (venta_id, numero, monto, vence) VALUES (?, 1, ?, ?)").bind(v!.id, monto, vence).run();
+    return json({ id: v!.id }, 201);
   }
 
   m = ruta.match(/^ventas\/(\d+)$/);
@@ -387,7 +410,7 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
   if (ruta === "cobros" && metodo === "GET") {
     const { results } = await db.prepare(`
       SELECT q.id, q.venta_id, q.numero, q.monto, q.vence, ${PAGADO} AS pagado,
-        v.fecha AS venta_fecha, v.total AS venta_total, c.id AS clienta_id, c.nombre, c.telefono
+        v.fecha AS venta_fecha, v.total AS venta_total, v.tipo, c.id AS clienta_id, c.nombre, c.telefono
       FROM cuotas q JOIN ventas v ON v.id = q.venta_id JOIN clientas c ON c.id = v.clienta_id
       WHERE ${SALDO} > 0.5
       ORDER BY q.vence, c.nombre COLLATE NOCASE`).all();
@@ -459,14 +482,14 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
     if (!esMes(mes) || !esFecha(hoy)) return error("Fecha no válida.");
     const desde = mesesAtras(mes, 11);
     const [resumen, prendas, cobrado, porCobrarMes, serieV, serieC, top, deudoras, masVendido, deuda, primeraVenta, compras, serieG] = await db.batch([
-      db.prepare("SELECT COUNT(*) AS ventas, COALESCE(SUM(total), 0) AS vendido, COALESCE(SUM(costo), 0) AS costo, COUNT(DISTINCT clienta_id) AS clientas FROM ventas WHERE substr(fecha, 1, 7) = ?").bind(mes),
+      db.prepare("SELECT COUNT(*) AS ventas, COALESCE(SUM(total), 0) AS vendido, COALESCE(SUM(costo), 0) AS costo, COUNT(DISTINCT clienta_id) AS clientas FROM ventas WHERE tipo = 'venta' AND substr(fecha, 1, 7) = ?").bind(mes),
       db.prepare("SELECT COALESCE(SUM(i.cantidad), 0) AS prendas FROM venta_items i JOIN ventas v ON v.id = i.venta_id WHERE substr(v.fecha, 1, 7) = ?").bind(mes),
       db.prepare("SELECT COALESCE(SUM(monto), 0) AS cobrado FROM pagos WHERE substr(fecha, 1, 7) = ?").bind(mes),
       db.prepare(`SELECT COALESCE(SUM(${SALDO}), 0) AS falta FROM cuotas q WHERE substr(q.vence, 1, 7) = ? AND ${SALDO} > 0.5`).bind(mes),
-      db.prepare("SELECT substr(fecha, 1, 7) AS mes, SUM(total) AS vendido, SUM(costo) AS costo FROM ventas WHERE substr(fecha, 1, 7) BETWEEN ? AND ? GROUP BY 1").bind(desde, mes),
+      db.prepare("SELECT substr(fecha, 1, 7) AS mes, SUM(total) AS vendido, SUM(costo) AS costo FROM ventas WHERE tipo = 'venta' AND substr(fecha, 1, 7) BETWEEN ? AND ? GROUP BY 1").bind(desde, mes),
       db.prepare("SELECT substr(fecha, 1, 7) AS mes, SUM(monto) AS cobrado FROM pagos WHERE substr(fecha, 1, 7) BETWEEN ? AND ? GROUP BY 1").bind(desde, mes),
       db.prepare(`SELECT c.id, c.nombre, SUM(v.total) AS total, COUNT(*) AS compras FROM ventas v JOIN clientas c ON c.id = v.clienta_id
-        WHERE substr(v.fecha, 1, 7) = ? GROUP BY c.id ORDER BY total DESC LIMIT 5`).bind(mes),
+        WHERE v.tipo = 'venta' AND substr(v.fecha, 1, 7) = ? GROUP BY c.id ORDER BY total DESC LIMIT 5`).bind(mes),
       db.prepare(`SELECT c.id, c.nombre, SUM(${SALDO}) AS debe, SUM(CASE WHEN q.vence < ? THEN ${SALDO} ELSE 0 END) AS vencido
         FROM cuotas q JOIN ventas v ON v.id = q.venta_id JOIN clientas c ON c.id = v.clienta_id
         WHERE ${SALDO} > 0.5 GROUP BY c.id ORDER BY debe DESC LIMIT 5`).bind(hoy),
@@ -474,7 +497,7 @@ async function manejar({ request, env, params }: Ctx): Promise<Response> {
         WHERE substr(v.fecha, 1, 7) = ? GROUP BY lower(trim(i.prenda)) ORDER BY cantidad DESC LIMIT 5`).bind(mes),
       db.prepare(`SELECT COALESCE(SUM(${SALDO}), 0) AS total, COALESCE(SUM(CASE WHEN q.vence < ? THEN ${SALDO} ELSE 0 END), 0) AS vencido
         FROM cuotas q WHERE ${SALDO} > 0.5`).bind(hoy),
-      db.prepare("SELECT MIN(fecha) AS fecha FROM ventas"),
+      db.prepare("SELECT MIN(fecha) AS fecha FROM ventas WHERE tipo = 'venta'"),
       db.prepare("SELECT COALESCE(SUM(monto), 0) AS gastado, COUNT(*) AS cantidad FROM compras WHERE substr(fecha, 1, 7) = ?").bind(mes),
       db.prepare("SELECT substr(fecha, 1, 7) AS mes, SUM(monto) AS gastado FROM compras WHERE substr(fecha, 1, 7) BETWEEN ? AND ? GROUP BY 1").bind(desde, mes),
     ]);

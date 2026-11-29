@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, PartyPopper, Trash2 } from "lucide-react";
+import { Check, ChevronRight, HandCoins, PartyPopper, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Cobro, Forma, Pago } from "@/lib/tipos";
 import {
@@ -12,7 +12,7 @@ import { Boton, Campo, Cargando, Encabezado, Hoja, IconoWhatsApp, Inicial, Mensa
 // Lo que necesita la hoja para mostrar y cobrar una mitad
 export type CobroHoja = {
   id: number; numero: number; monto: number; vence: string; pagado: number;
-  venta_fecha: string; nombre: string; telefono: string; pagos?: Pago[];
+  venta_fecha: string; nombre: string; telefono: string; pagos?: Pago[]; tipo?: "venta" | "deuda";
 };
 
 export function SelectorForma({ valor, cambiar }: { valor: Forma; cambiar: (f: Forma) => void }) {
@@ -90,7 +90,7 @@ export function HojaCobro({ cobro, alCerrar, alCambiar }: { cobro: CobroHoja | n
   const vencido = falta > 0 && diasEntre(hoyIso(), c.vence) < 0;
 
   return (
-    <Hoja abierta={!!cobro} alCerrar={alCerrar} titulo={`${textoCuota(c.numero)} · ${c.nombre.split(" ")[0]}`}>
+    <Hoja abierta={!!cobro} alCerrar={alCerrar} titulo={`${c.tipo === "deuda" ? "Deuda" : textoCuota(c.numero)} · ${c.nombre.split(" ")[0]}`}>
       <div className="rounded-[20px] border border-linea bg-white px-4 py-4">
         <p className="text-[13px] text-gris">{falta > 0 ? "Falta cobrar" : "Pagado"}</p>
         <p className="cifra mt-0.5 text-[32px] font-bold leading-none tracking-tight">{plata(falta > 0 ? falta : c.monto)}</p>
@@ -98,7 +98,7 @@ export function HojaCobro({ cobro, alCerrar, alCambiar }: { cobro: CobroHoja | n
           {falta > 0 ? cuandoVence(c.vence) : "No debe nada de este pago"}
           {c.pagado > 0 && falta > 0 && ` · ya te dio ${plata(c.pagado)} de ${plata(c.monto)}`}
         </p>
-        <p className="mt-1 text-[13px] text-gris">Compra del {fechaLarga(c.venta_fecha)}</p>
+        <p className="mt-1 text-[13px] text-gris">{c.tipo === "deuda" ? "Deuda anotada el" : "Compra del"} {fechaLarga(c.venta_fecha)}</p>
       </div>
 
       {falta > 0 && (
@@ -207,7 +207,7 @@ export function Cobros() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15.5px] font-medium">{c.nombre}</span>
                   <span className={cn("block truncate text-[13px]", tono === "peligro" ? "font-medium text-peligro" : "text-gris")}>{cuandoVence(c.vence)}</span>
-                  <span className="block truncate text-[12.5px] text-gris">{textoCuota(c.numero)} · compra del {fechaCorta(c.venta_fecha)}</span>
+                  <span className="block truncate text-[12.5px] text-gris">{c.tipo === "deuda" ? "Deuda anterior" : `${textoCuota(c.numero)} · compra del ${fechaCorta(c.venta_fecha)}`}</span>
                 </span>
                 <span className="text-right">
                   <span className="cifra block text-[15.5px] font-semibold">{plata(saldo(c))}</span>
@@ -223,7 +223,14 @@ export function Cobros() {
 
   return (
     <Pantalla conTabs>
-      <Encabezado titulo="Cobros" bajada={cobros ? (deuda > 0 ? `Te deben ${plata(deuda)} en total` : "Nadie te debe nada") : undefined} logo />
+      <Encabezado
+        titulo="Cobros" bajada={cobros ? (deuda > 0 ? `Te deben ${plata(deuda)} en total` : "Nadie te debe nada") : undefined} logo
+        derecha={
+          <button onClick={() => ir("/deuda?volver=/cobros")} className="flex h-10 items-center gap-1.5 rounded-full border border-linea bg-white px-3.5 text-[13px] font-semibold">
+            <HandCoins className="size-4 text-alerta" aria-hidden /> Anotar deuda
+          </button>
+        }
+      />
 
       {cobros && cobros.length > 0 && (
         <div className="entra grid grid-cols-3 gap-2 px-5" style={orden(2)}>

@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, Minus, Plus, Search, UserPlus, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Clienta, ClientaResumen, Forma } from "@/lib/tipos";
-import { conPuntos, fechaLarga, hoyIso, leerPlata, ordenar, plata, sinTildes, sumarMes } from "@/lib/util";
+import { conPuntos, fechaLarga, hoyIso, leerPlata, ordenar, plata, sinTildes } from "@/lib/util";
 import { cn, ir } from "@/lib/navegacion";
-import { Boton, Campo, Cargando, Hoja, Inicial, MensajeError, Pantalla, Volver, avisar, claseInput, orden } from "@/ui";
+import { Boton, Campo, Cargando, Hoja, Inicial, MensajeError, Pantalla, SelectorVence, Volver, avisar, calcularVence, claseInput, orden, type ModoVence } from "@/ui";
 import { SelectorForma } from "@/pantallas/Cobros";
 
 type Fila = { clave: number; prenda: string; talle: string; cantidad: number };
@@ -15,7 +15,7 @@ const filaNueva = (): Fila => ({ clave: siguiente++, prenda: "", talle: "", cant
 const valor = (s: string) => { const n = leerPlata(s); return isNaN(n) ? 0 : n; };
 
 // Elegir clienta desde el inicio: buscar por nombre o crearla ahí mismo
-function ElegirClienta({ abierta, alCerrar, alElegir }: { abierta: boolean; alCerrar: () => void; alElegir: (c: { id: number; nombre: string }) => void }) {
+export function ElegirClienta({ abierta, alCerrar, alElegir }: { abierta: boolean; alCerrar: () => void; alElegir: (c: { id: number; nombre: string }) => void }) {
   const [clientas, setClientas] = useState<ClientaResumen[] | null>(null);
   const [buscar, setBuscar] = useState("");
   const [telefono, setTelefono] = useState("");
@@ -91,6 +91,8 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
   const [precio, setPrecio] = useState("");
   const [pagaHoy, setPagaHoy] = useState<PagaHoy>("mitad");
   const [pagado, setPagado] = useState("");
+  const [modoVence, setModoVence] = useState<ModoVence>("mes");
+  const [otraFecha, setOtraFecha] = useState("");
   const [forma, setForma] = useState<Forma>("");
   const [notas, setNotas] = useState("");
   const [error, setError] = useState("");
@@ -117,6 +119,7 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
   const pagoParcial = Math.round(valor(pagado));
   const hoyPaga = pagaHoy === "todo" ? total : pagaHoy === "mitad" ? Math.ceil(total / 2) : pagaHoy === "parcial" ? Math.min(pagoParcial, total) : 0;
   const falta = total - hoyPaga;
+  const vence = calcularVence(fecha, modoVence, otraFecha);
   const parcialMal = pagaHoy === "parcial" && (pagoParcial <= 0 || pagoParcial >= total);
 
   async function guardar(e: FormEvent) {
@@ -124,13 +127,14 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
     setError("");
     if (!clientaId) { setEligiendo(true); return setError("Elegí a quién le vendiste."); }
     if (!(total > 0)) return setError("Poné cuánto sale.");
+    if (falta > 0 && !vence) return setError("Elegí para cuándo te paga lo que falta.");
     if (pagaHoy === "parcial" && !(pagoParcial > 0)) return setError("Poné cuánto te pagó.");
     if (pagaHoy === "parcial" && pagoParcial >= total) return setError("Si te pagó todo, elegí \"Todo\".");
     setGuardando(true);
     try {
       await api("ventas", {
         datos: {
-          clienta_id: clientaId, fecha, notas, paga_hoy: pagaHoy, forma, total, pagado: pagoParcial,
+          clienta_id: clientaId, fecha, notas, paga_hoy: pagaHoy, forma, total, pagado: pagoParcial, vence,
           items: filas.filter((f) => f.prenda.trim()).map((f) => ({ prenda: f.prenda, talle: f.talle, cantidad: f.cantidad })),
         },
       });
@@ -251,17 +255,23 @@ export function NuevaVenta({ clientaId: inicial }: { clientaId?: number }) {
               {pagaHoy === "nada" ? (
                 <>
                   <li className="flex justify-between gap-3"><span>1er pago · para hoy</span><span className="cifra font-semibold">{plata(Math.ceil(total / 2))}</span></li>
-                  <li className="flex justify-between gap-3"><span>2º pago · vence el {fechaLarga(sumarMes(fecha))}</span><span className="cifra font-semibold">{plata(total - Math.ceil(total / 2))}</span></li>
+                  <li className="flex justify-between gap-3"><span>2º pago · vence el {vence ? fechaLarga(vence) : "—"}</span><span className="cifra font-semibold">{plata(total - Math.ceil(total / 2))}</span></li>
                 </>
               ) : falta > 0 ? (
                 <li className="flex justify-between gap-3 font-medium text-alerta">
-                  <span>Falta · vence el {fechaLarga(sumarMes(fecha))}</span>
+                  <span>Falta · vence el {vence ? fechaLarga(vence) : "—"}</span>
                   <span className="cifra font-semibold">{plata(falta)}</span>
                 </li>
               ) : (
                 <li className="text-agua">Queda pagada</li>
               )}
             </ul>
+          )}
+
+          {total > 0 && falta > 0 && !parcialMal && (
+            <div className="mt-4">
+              <SelectorVence desde={fecha} modo={modoVence} otra={otraFecha} titulo="¿Para cuándo te paga lo que falta?" cambiar={(m, o) => { setModoVence(m); setOtraFecha(o); }} />
+            </div>
           )}
 
           {pagaHoy !== "nada" && (

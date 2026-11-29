@@ -104,7 +104,7 @@ export function cuandoVence(iso: string) {
   if (d === 1) return "Vence mañana";
   if (d === -1) return "Venció ayer";
   if (d < 0) return `Venció hace ${-d} días`;
-  if (d < 7) return `Vence el ${diaCorto(iso)} ${aFecha(iso).getDate()}`;
+  if (d < 7) return `Vence el ${diaCorto(iso)} ${fechaCorta(iso)}`;
   return `Vence el ${fechaCorta(iso)}`;
 }
 export function mensajeRecordatorio(nombre: string, monto: number, fechaVenta: string) {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { BarChart3, ChevronLeft, ShoppingBag, Users, Wallet, X } from "lucide-react";
 import { cn, ir, useRuta } from "@/lib/navegacion";
+import { fechaLarga, sumarDias, sumarMes } from "@/lib/util";
 
 // ---------- estructura ----------
 
@@ -70,7 +71,7 @@ export function Logo({ grande }: { grande?: boolean }) {
   return (
     <span className={cn("crece flex shrink-0 items-center gap-2.5", grande && "flex-col gap-3")}>
       <span aria-hidden className={cn("grid place-items-center rounded-full bg-agua font-bold text-white", grande ? "size-24 text-[44px]" : "size-11 text-[20px]")}>N</span>
-      <span className={cn("font-bold leading-none tracking-tight", grande ? "text-[26px]" : "text-[19px]")}>Fichero Naty</span>
+      <span className={cn("font-bold leading-none tracking-tight", grande ? "text-[26px]" : "text-[19px] max-[380px]:hidden")}>Fichero Naty</span>
     </span>
   );
 }
@@ -244,5 +245,39 @@ export function IconoWhatsApp() {
     <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
       <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3z" />
     </svg>
+  );
+}
+
+// Para cuándo tiene que pagar: atajos (7 días, 15 días, 1 mes) o una fecha a elección
+export type ModoVence = "7" | "15" | "mes" | "otra";
+export const calcularVence = (desde: string, modo: ModoVence, otra: string) =>
+  modo === "7" ? sumarDias(desde, 7) : modo === "15" ? sumarDias(desde, 15) : modo === "mes" ? sumarMes(desde) : otra;
+
+export function SelectorVence({ desde, modo, otra, cambiar, titulo }: {
+  desde: string; modo: ModoVence; otra: string; titulo: string;
+  cambiar: (modo: ModoVence, otra: string) => void;
+}) {
+  const vence = calcularVence(desde, modo, otra);
+  const chip = (m: ModoVence, t: string) => (
+    <button
+      type="button" onClick={() => cambiar(m, m === "otra" ? otra || sumarDias(desde, 5) : otra)} aria-pressed={modo === m}
+      className={cn("h-10 rounded-[12px] border text-[13.5px] font-semibold transition-colors", modo === m ? "border-agua bg-white text-agua" : "border-transparent bg-white/60 text-gris")}
+    >{t}</button>
+  );
+  return (
+    <div>
+      <p className="mb-2 text-[13px] font-medium text-[#2f4a45]">{titulo}</p>
+      <div className="grid grid-cols-4 gap-1.5" role="group" aria-label={titulo}>
+        {chip("7", "7 días")}
+        {chip("15", "15 días")}
+        {chip("mes", "1 mes")}
+        {chip("otra", "Otra")}
+      </div>
+      {modo === "otra" ? (
+        <input type="date" className={cn(claseInput, "despliega mt-2")} value={otra} min={desde} onChange={(e) => cambiar("otra", e.target.value)} aria-label="Fecha en que tiene que pagar" />
+      ) : (
+        vence && <p className="mt-1.5 text-[12.5px] text-gris">Vence el {fechaLarga(vence)}</p>
+      )}
+    </div>
   );
 }

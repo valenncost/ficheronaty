@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, ChevronRight, Clock, MapPin, Pencil, Ruler, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Clock, HandCoins, MapPin, Pencil, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Clienta, Cuota, Venta } from "@/lib/tipos";
 import { cuandoVence, diasEntre, fechaCorta, fechaLarga, hoyIso, linkMaps, linkWhatsApp, plata, saldo, textoCuota } from "@/lib/util";
@@ -10,7 +10,7 @@ import {
 import { HojaCobro, type CobroHoja } from "@/pantallas/Cobros";
 
 // Estado de una mitad: pagada, a medias o pendiente
-function EstadoCuota({ q, alTocar }: { q: Cuota; alTocar: () => void }) {
+function EstadoCuota({ q, alTocar, etiqueta }: { q: Cuota; alTocar: () => void; etiqueta?: string }) {
   const falta = saldo(q);
   const vencida = falta > 0 && diasEntre(hoyIso(), q.vence) < 0;
   return (
@@ -19,7 +19,7 @@ function EstadoCuota({ q, alTocar }: { q: Cuota; alTocar: () => void }) {
         {falta <= 0 ? <Check className="size-4" strokeWidth={2.6} aria-hidden /> : <Clock className="size-4" aria-hidden />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-medium">{textoCuota(q.numero)} · <span className="cifra">{plata(q.monto)}</span></span>
+        <span className="block text-[14px] font-medium">{etiqueta || textoCuota(q.numero)} · <span className="cifra">{plata(q.monto)}</span></span>
         <span className={cn("block text-[12.5px]", vencida ? "font-medium text-peligro" : "text-gris")}>
           {falta <= 0
             ? `Pagado${q.pagos.length ? ` el ${fechaCorta(q.pagos[q.pagos.length - 1].fecha)}` : ""}`
@@ -41,7 +41,7 @@ export function FichaClienta({ id }: { id: number }) {
   useEffect(() => { cargar(); }, [id]);
 
   async function borrarVenta(v: Venta) {
-    if (!confirm(`¿Borrar la compra del ${fechaLarga(v.fecha)} (${plata(v.total)})? Se borran también sus cobros.`)) return;
+    if (!confirm(v.tipo === "deuda" ? `¿Borrar la deuda de ${plata(v.total)}?` : `¿Borrar la compra del ${fechaLarga(v.fecha)} (${plata(v.total)})? Se borran también sus cobros.`)) return;
     await api(`ventas/${v.id}`, { metodo: "DELETE" });
     avisar("Compra borrada");
     cargar();
@@ -52,8 +52,9 @@ export function FichaClienta({ id }: { id: number }) {
 
   const wa = c.telefono ? linkWhatsApp(c.telefono) : null;
   const debe = c.ventas.reduce((s, v) => s + v.cuotas.reduce((t, q) => t + saldo(q), 0), 0);
-  const compro = c.ventas.reduce((s, v) => s + v.total, 0);
-  const abrirCobro = (q: Cuota, v: Venta) => setCobro({ ...q, venta_fecha: v.fecha, nombre: c.nombre, telefono: c.telefono });
+  const compro = c.ventas.filter((v) => v.tipo !== "deuda").reduce((s, v) => s + v.total, 0);
+  const compras = c.ventas.filter((v) => v.tipo !== "deuda").length;
+  const abrirCobro = (q: Cuota, v: Venta) => setCobro({ ...q, venta_fecha: v.fecha, nombre: c.nombre, telefono: c.telefono, tipo: v.tipo });
 
   return (
     <Pantalla>
@@ -102,14 +103,15 @@ export function FichaClienta({ id }: { id: number }) {
           </div>
 
           {c.direccion && <p style={orden(5)} className="entra mx-5 mt-2.5 flex gap-2 text-[14px] text-gris"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />{c.direccion}</p>}
-          {c.talles && <p style={orden(5)} className="entra mx-5 mt-1.5 flex gap-2 text-[14px] text-gris"><Ruler className="mt-0.5 size-4 shrink-0" aria-hidden />{c.talles}</p>}
           {c.notas && <p style={orden(5)} className="entra mx-5 mt-2.5 whitespace-pre-line rounded-2xl bg-menta px-4 py-3 text-[14px] text-[#2f4a45]">{c.notas}</p>}
         </div>
 
         <div>
           <div className="entra flex items-baseline justify-between px-5 pb-2 pt-6 md:pt-2" style={orden(5)}>
-            <h2 className="text-[16px] font-semibold tracking-normal">Compras</h2>
-            <span className="text-[13px] text-gris">{c.ventas.length === 1 ? "1 en total" : `${c.ventas.length} en total`}</span>
+            <h2 className="text-[16px] font-semibold tracking-normal">Compras{compras > 0 && <span className="ml-1.5 text-[13px] font-normal text-gris">{compras}</span>}</h2>
+            <button onClick={() => ir(`/clienta/${c.id}/deuda`)} className="flex h-9 items-center gap-1.5 rounded-full border border-linea bg-white px-3 text-[13px] font-semibold">
+              <HandCoins className="size-4 text-alerta" aria-hidden /> Anotar deuda
+            </button>
           </div>
 
           {c.ventas.length === 0 && (
@@ -127,9 +129,9 @@ export function FichaClienta({ id }: { id: number }) {
                 <li key={v.id} className="entra rounded-[20px] border border-linea bg-white p-4" style={orden(6 + n)}>
                   <button className="flex w-full items-start justify-between gap-3 text-left" onClick={() => setAbierta(abierta === v.id ? null : v.id)} aria-expanded={expandida}>
                     <span className="min-w-0">
-                      <span className="block text-[15px] font-semibold">{fechaLarga(v.fecha)}</span>
+                      <span className="block text-[15px] font-semibold">{v.tipo === "deuda" ? "Deuda anterior" : fechaLarga(v.fecha)}</span>
                       <span className="block truncate text-[13px] text-gris">
-                        {prendas === 0 ? "Sin detalle de prendas" : prendas === 1 ? "1 prenda" : `${prendas} prendas`}
+                        {v.tipo === "deuda" ? `Anotada el ${fechaLarga(v.fecha)}${v.notas ? ` · ${v.notas}` : ""}` : prendas === 0 ? "Sin detalle de prendas" : prendas === 1 ? "1 prenda" : `${prendas} prendas`}
                         {!expandida && prendas > 0 && ` · ${v.items.map((i) => i.prenda).join(", ")}`}
                       </span>
                     </span>
@@ -151,12 +153,12 @@ export function FichaClienta({ id }: { id: number }) {
                         </ul>
                       )}
                       <div className="mt-1.5">
-                        {v.cuotas.map((q) => <EstadoCuota key={q.id} q={q} alTocar={() => abrirCobro(q, v)} />)}
+                        {v.cuotas.map((q) => <EstadoCuota key={q.id} q={q} etiqueta={v.tipo === "deuda" ? "Deuda" : undefined} alTocar={() => abrirCobro(q, v)} />)}
                       </div>
-                      {v.notas && <p className="mt-1.5 whitespace-pre-line text-[14px] text-gris">{v.notas}</p>}
+                      {v.notas && v.tipo !== "deuda" && <p className="mt-1.5 whitespace-pre-line text-[14px] text-gris">{v.notas}</p>}
                       <div className="mt-2 flex justify-end">
                         <button onClick={() => borrarVenta(v)} className="flex h-10 items-center gap-1.5 rounded-xl px-2 text-[13px] text-gris">
-                          <Trash2 className="size-4" aria-hidden /> Borrar compra
+                          <Trash2 className="size-4" aria-hidden /> {v.tipo === "deuda" ? "Borrar deuda" : "Borrar compra"}
                         </button>
                       </div>
                     </div>
@@ -237,9 +239,6 @@ export function FormClienta({ id }: { id?: number }) {
           </Campo>
           <Campo etiqueta="Dirección" ayuda="Para abrir el mapa cuando vas a entregarle.">
             <input className={claseInput} value={direccion} onChange={(e) => setDireccion(e.target.value)} autoComplete="off" placeholder="Calle 123, barrio" />
-          </Campo>
-          <Campo etiqueta="Talles">
-            <input className={claseInput} value={talles} onChange={(e) => setTalles(e.target.value)} autoComplete="off" placeholder="Remera M · jean 40 · calza 38" />
           </Campo>
           <Campo etiqueta="Notas">
             <textarea className={`${claseInput} h-28 resize-none py-3`} value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Lo que le gusta, colores, cuándo le queda bien que pases…" />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, LogOut, MoreHorizontal, Search, UserPlus } from "lucide-react";
+import { Download, HandCoins, LogOut, MoreHorizontal, Search, UserPlus } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ClientaResumen } from "@/lib/tipos";
 import { fechaCorta, letraDe, ordenar, plata, sinTildes } from "@/lib/util";
@@ -56,6 +56,9 @@ export function Clientas({ alSalir }: { alSalir: () => void }) {
         logo
         derecha={
           <>
+            <button onClick={() => ir("/deuda")} className="flex h-10 items-center gap-1.5 rounded-full border border-linea bg-white px-3.5 text-[13px] font-semibold">
+              <HandCoins className="size-4 text-alerta" aria-hidden /> Anotar deuda
+            </button>
             <div className="relative">
               <button onClick={() => setMenu((m) => !m)} aria-label="Más opciones" aria-expanded={menu} className="grid size-10 place-items-center rounded-full border border-linea bg-white">
                 <MoreHorizontal className="size-5" aria-hidden />
